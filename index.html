@@ -1,0 +1,2566 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K線截圖 AI 風控分析助理 | Chart Discipline AI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            950: '#070B14',
+                            900: '#0F172A',
+                            850: '#152036',
+                            800: '#1E293B',
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0F172A;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        @keyframes scanline {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(400%); }
+        }
+        .animate-scan {
+            animation: scanline 2.2s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+    <!-- Passcode Lock Screen Modal (Entrance Protection) -->
+    <div id="gate-lock-screen" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 sm:p-8 text-center shadow-2xl relative overflow-hidden">
+            <div class="absolute -top-12 -left-12 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="absolute -bottom-12 -right-12 w-32 h-32 bg-cyan-500/10 rounded-full blur-2xl pointer-events-none"></div>
+
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 mx-auto mb-4">
+                <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                </svg>
+            </div>
+
+            <h2 class="text-lg font-bold text-white tracking-tight">K線截圖 AI 風控助理</h2>
+            <p class="text-xs text-slate-400 mt-1 mb-6">請輸入 4 位數通行碼以開啟工具</p>
+
+            <form id="gate-form" class="space-y-4">
+                <div class="flex justify-center gap-3" id="pin-inputs-container">
+                    <input type="password" inputmode="numeric" maxlength="1" class="pin-digit w-12 h-14 text-center text-2xl font-mono font-bold bg-slate-950 border border-slate-700 rounded-xl text-emerald-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition" autofocus />
+                    <input type="password" inputmode="numeric" maxlength="1" class="pin-digit w-12 h-14 text-center text-2xl font-mono font-bold bg-slate-950 border border-slate-700 rounded-xl text-emerald-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition" />
+                    <input type="password" inputmode="numeric" maxlength="1" class="pin-digit w-12 h-14 text-center text-2xl font-mono font-bold bg-slate-950 border border-slate-700 rounded-xl text-emerald-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition" />
+                    <input type="password" inputmode="numeric" maxlength="1" class="pin-digit w-12 h-14 text-center text-2xl font-mono font-bold bg-slate-950 border border-slate-700 rounded-xl text-emerald-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition" />
+                </div>
+
+                <p id="gate-error-msg" class="text-xs text-rose-400 hidden font-medium"></p>
+
+                <button id="btn-gate-unlock" type="submit" class="w-full py-3 px-4 rounded-xl font-semibold text-sm bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-white shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2 cursor-pointer">
+                    <span>解鎖並進入</span>
+                </button>
+            </form>
+
+            <div class="mt-6 pt-4 border-t border-slate-800/80 text-[11px] text-slate-500">
+                本機安全保護・通過後本裝置自動記住授權
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container (Replaces alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">K線截圖 AI 風控分析助理</h1>
+                    <p class="text-xs text-slate-400 hidden sm:block">搭配銀行軟體的 15 分鐘盤後紀律與部位計算系統</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    不自動下單・100% 自主決策
+                </span>
+                <button id="btn-api-settings" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer" title="選填自有 Gemini API Key">
+                    <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                    </svg>
+                    <span class="hidden sm:inline">API 設定</span>
+                </button>
+                <button id="btn-demo-chart" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
+                    <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                    載入範例 K 線圖
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+
+        <!-- Workspace View Switcher Tabs -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div class="inline-flex p-1 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg">
+                <button id="tab-analyzer" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 text-white shadow-md transition flex items-center gap-2 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    K 線截圖分析
+                </button>
+                <button id="tab-portfolio" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition flex items-center gap-2 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/>
+                    </svg>
+                    多標的風控看板
+                    <span id="badge-active-count" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800 text-emerald-400 border border-slate-700">0</span>
+                </button>
+            </div>
+            <div class="text-xs text-slate-400 hidden sm:flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-cyan-400/80"></span>
+                本機自動存檔・資料僅保留於您的瀏覽器
+            </div>
+        </div>
+
+        <!-- VIEW 1: K-Line Screenshot Analyzer -->
+        <div id="view-analyzer" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT COLUMN: Upload, Checklist, Risk Settings -->
+            <section class="lg:col-span-5 flex flex-col gap-5">
+
+                <!-- Card: Image Upload Zone -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+                            <span class="w-5 h-5 rounded-md bg-cyan-500/15 text-cyan-400 flex items-center justify-center text-xs font-bold">1</span>
+                            上傳或貼上 K 線截圖
+                        </h2>
+                        <span class="text-xs text-slate-400 bg-slate-800 px-2 py-0.5 rounded-md">支援 Ctrl+V 貼上</span>
+                    </div>
+
+                    <!-- Dropzone -->
+                    <div id="dropzone" class="relative group border-2 border-dashed border-slate-700 hover:border-emerald-500/60 bg-slate-950/60 rounded-xl transition-all duration-200 overflow-hidden cursor-pointer min-h-[220px] flex flex-col items-center justify-center p-4 text-center">
+                        <input id="file-input" type="file" accept="image/*" class="hidden" />
+
+                        <!-- Empty Dropzone Prompt -->
+                        <div id="upload-placeholder" class="flex flex-col items-center gap-3 py-4">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-800/80 group-hover:bg-emerald-500/15 text-slate-400 group-hover:text-emerald-400 flex items-center justify-center transition">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <p class="text-sm font-medium text-slate-200">點擊選擇圖片、拖曳檔案至此</p>
+                                <p class="text-xs text-slate-400 mt-1">或直接按 <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-300 font-mono">Ctrl+V</kbd> 貼上券商看盤截圖</p>
+                            </div>
+                        </div>
+
+                        <!-- Preview Image Container -->
+                        <div id="preview-container" class="hidden w-full relative">
+                            <img id="preview-image" src="" alt="K線截圖預覽" class="w-full max-h-[300px] object-contain rounded-lg bg-slate-950" />
+                            <!-- Scanning Overlay (Shown during analysis) -->
+                            <div id="scan-overlay" class="hidden absolute inset-0 bg-slate-950/60 backdrop-blur-[1px] rounded-lg overflow-hidden flex items-center justify-center">
+                                <div class="w-full h-12 bg-gradient-to-b from-transparent via-emerald-400/30 to-transparent absolute top-0 left-0 animate-scan"></div>
+                                <div class="px-4 py-2 rounded-full bg-slate-900/90 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2 shadow-lg">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                    </svg>
+                                    AI 正在判讀 K 棒、均線與量價...
+                                </div>
+                            </div>
+                            <button id="btn-clear-image" type="button" title="移除圖片" class="absolute top-2 right-2 p-1.5 rounded-lg bg-slate-900/90 hover:bg-rose-500/90 text-slate-300 hover:text-white border border-slate-700 transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Screenshot Checklist Guide -->
+                    <div class="mt-4 bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5">
+                        <p class="text-xs font-semibold text-amber-400 mb-2 flex items-center gap-1.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            截圖必備 3 要素（讓 AI 判讀更精準）：
+                        </p>
+                        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-300">
+                            <li class="flex items-center gap-1.5">
+                                <span class="text-emerald-400">✓</span> 完整 K 棒與均線 (5/20/60MA)
+                            </li>
+                            <li class="flex items-center gap-1.5">
+                                <span class="text-emerald-400">✓</span> 下方成交量柱狀圖 (Volume)
+                            </li>
+                            <li class="flex items-center gap-1.5">
+                                <span class="text-emerald-400">✓</span> 右側價格軸與底部日期軸
+                            </li>
+                            <li class="flex items-center gap-1.5 text-slate-400">
+                                <span class="text-cyan-400">+</span> 加分：KD / MACD / RSI 指標
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Card: Trading Context & Risk Parameters -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <h2 class="text-sm font-semibold text-white flex items-center gap-2 mb-4">
+                        <span class="w-5 h-5 rounded-md bg-cyan-500/15 text-cyan-400 flex items-center justify-center text-xs font-bold">2</span>
+                        交易情境與風控參數（用於部位計算）
+                    </h2>
+
+                    <div class="grid grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="input-market" class="block text-xs font-medium text-slate-400 mb-1.5">市場標的</label>
+                            <select id="input-market" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition">
+                                <option value="台股 (TWD)">台股 (TWD)</option>
+                                <option value="美股 (USD)">美股 (USD)</option>
+                                <option value="加密貨幣 (USDT)">加密貨幣 (USDT)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="input-timeframe" class="block text-xs font-medium text-slate-400 mb-1.5">K 線週期</label>
+                            <select id="input-timeframe" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition">
+                                <option value="自動從圖表辨識">自動辨識</option>
+                                <option value="日 K (波段)">日 K (波段)</option>
+                                <option value="週 K (中長線)">週 K (中長線)</option>
+                                <option value="60 分 K (短波段)">60 分 K</option>
+                                <option value="5 分 K (當沖)">5 分 K (當沖)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="input-capital" class="block text-xs font-medium text-slate-400 mb-1.5">總交易資金</label>
+                            <input id="input-capital" type="number" value="300000" min="1000" step="10000" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition" />
+                        </div>
+                        <div>
+                            <label for="input-risk-pct" class="block text-xs font-medium text-slate-400 mb-1.5">單筆最大容忍虧損 (%)</label>
+                            <input id="input-risk-pct" type="number" value="1.0" min="0.1" max="10" step="0.1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition" />
+                        </div>
+                    </div>
+
+                    <!-- Real-time Max Risk Dollar Display -->
+                    <div class="mt-3 px-3.5 py-2 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between text-xs">
+                        <span class="text-slate-400">單筆停損上限金額（1R）</span>
+                        <span id="display-max-loss" class="font-mono font-semibold text-amber-400">3,000 元</span>
+                    </div>
+
+                    <div class="mt-3.5">
+                        <label for="input-note" class="block text-xs font-medium text-slate-400 mb-1.5">補充提問或目前持股狀況（選填）</label>
+                        <input id="input-note" type="text" placeholder="例如：想找突破買點、已持有成本在 180 元..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
+                    </div>
+
+                    <!-- Primary Analyze Button -->
+                    <button id="btn-analyze" type="button" disabled class="mt-5 w-full py-3.5 px-4 rounded-xl font-semibold text-sm bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white shadow-lg shadow-emerald-500/20 disabled:shadow-none transition flex items-center justify-center gap-2 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                        </svg>
+                        <span id="btn-analyze-text">開始 AI 技術與風控分析</span>
+                    </button>
+
+                    <p class="text-[11px] text-slate-500 text-center mt-3">
+                        隱私聲明：圖片僅用於本次即時分析，不會儲存任何個人帳戶資訊。
+                    </p>
+                </div>
+            </section>
+
+            <!-- RIGHT COLUMN: Analysis Output Dashboard -->
+            <section class="lg:col-span-7 flex flex-col gap-5">
+
+                <!-- Empty State -->
+                <div id="state-empty" class="bg-slate-900/60 border border-slate-800/80 border-dashed rounded-2xl p-8 sm:p-12 text-center flex flex-col items-center justify-center min-h-[520px]">
+                    <div class="w-16 h-16 rounded-2xl bg-slate-800/80 text-emerald-400 flex items-center justify-center mb-5 shadow-inner">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-lg font-bold text-white">等待 K 線截圖輸入</h3>
+                    <p class="text-sm text-slate-400 max-w-md mt-2 leading-relaxed">
+                        從銀行或券商 App 截圖後，在左側上傳或直接按 <span class="text-slate-200 font-medium">Ctrl+V</span> 貼上。AI 將依循機構級風控流程，產出以下 5 大維度報告：
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-7 w-full max-w-lg text-left">
+                        <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="text-xs font-semibold text-emerald-400">① 趨勢體質與均線結構</p>
+                            <p class="text-xs text-slate-400 mt-1">客觀判讀多空排列、價位區間與圖面指標</p>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="text-xs font-semibold text-cyan-400">② 量價型態與支撐壓力</p>
+                            <p class="text-xs text-slate-400 mt-1">辨識 VCP、破底翻、爆量與關鍵攻防價位</p>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="text-xs font-semibold text-amber-400">③ 精準部位計算器</p>
+                            <p class="text-xs text-slate-400 mt-1">依停損距離自動換算安全張數與股數</p>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <p class="text-xs font-semibold text-purple-400">④ 紀律閘門與 YAML 日誌</p>
+                            <p class="text-xs text-slate-400 mt-1">防追高凹單提醒，一鍵匯出結構化覆盤檔</p>
+                        </div>
+                    </div>
+                    <button id="btn-empty-offline-demo" type="button" class="mt-6 px-4 py-2 rounded-xl text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                        免 API 先預覽範例分析報告
+                    </button>
+                </div>
+
+                <!-- Loading Skeleton State -->
+                <div id="state-loading" class="hidden flex-col gap-4">
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 animate-pulse">
+                        <div class="h-4 bg-slate-800 rounded w-1/3 mb-4"></div>
+                        <div class="grid grid-cols-3 gap-3">
+                            <div class="h-16 bg-slate-800/70 rounded-xl"></div>
+                            <div class="h-16 bg-slate-800/70 rounded-xl"></div>
+                            <div class="h-16 bg-slate-800/70 rounded-xl"></div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 animate-pulse">
+                        <div class="h-4 bg-slate-800 rounded w-1/4 mb-4"></div>
+                        <div class="space-y-2.5">
+                            <div class="h-3 bg-slate-800/70 rounded w-full"></div>
+                            <div class="h-3 bg-slate-800/70 rounded w-5/6"></div>
+                            <div class="h-3 bg-slate-800/70 rounded w-4/6"></div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 animate-pulse">
+                        <div class="h-4 bg-slate-800 rounded w-1/3 mb-4"></div>
+                        <div class="h-24 bg-slate-800/70 rounded-xl"></div>
+                    </div>
+                </div>
+
+                <!-- Error / Permission Troubleshooting State -->
+                <div id="state-error" class="hidden bg-rose-950/25 border border-rose-500/35 rounded-2xl p-6 sm:p-8 flex-col gap-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <h3 class="text-base font-bold text-rose-200">AI 服務連線受限（403 權限不足或未登入）</h3>
+                            <p id="error-detail-msg" class="text-xs text-rose-300/80 mt-1 break-all font-mono"></p>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 text-xs text-slate-300 space-y-2 leading-relaxed">
+                        <p class="font-semibold text-white">常見排除方式：</p>
+                        <p>1. <strong>登入 Google 帳戶：</strong>若畫面右上角出現登入提示，請先登入後重新整理，Canvas 即會自動提供 AI 執行權限。</p>
+                        <p>2. <strong>使用自有 API Key：</strong>若您是下載成單機網頁或於未登入環境使用，可點擊下方「輸入自有 API Key」貼上免費申請的 Gemini API Key。</p>
+                        <p>3. <strong>先體驗完整介面：</strong>您也可以直接點擊「載入離線模擬報告」，立即操作風控部位計算器與 YAML 匯出功能。</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button id="btn-error-open-key" type="button" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/35 transition cursor-pointer">
+                            輸入自有 API Key
+                        </button>
+                        <button id="btn-offline-demo" type="button" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition cursor-pointer">
+                            載入離線模擬報告（體驗介面）
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Analysis Result Dashboard -->
+                <div id="state-result" class="hidden flex-col gap-5">
+
+                    <!-- Disclaimer Banner -->
+                    <div class="bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-3 flex items-start gap-3">
+                        <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        <p class="text-xs text-amber-200/90 leading-relaxed">
+                            <strong>免責聲明：</strong>本分析僅基於您上傳之圖像資訊進行客觀技術與風控推演，不構成任何投資買賣建議。下單前請務必於券商／銀行軟體確認即時報價並自負交易風險。
+                        </p>
+                    </div>
+
+                    <!-- Card 1: Discipline Gate Status (Hero Banner) -->
+                    <div id="card-discipline-gate" class="rounded-2xl p-5 border shadow-xl transition">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+                            <div class="flex items-center gap-2.5">
+                                <span id="gate-dot" class="w-3 h-3 rounded-full"></span>
+                                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-200">交易前紀律閘門 (Pre-Trade Gate)</h3>
+                            </div>
+                            <span id="gate-badge" class="px-3 py-1 rounded-full text-xs font-bold"></span>
+                        </div>
+                        <p id="gate-summary" class="text-sm text-slate-200 leading-relaxed mt-2"></p>
+                        <ul id="gate-reminders" class="mt-3 space-y-1.5 text-xs text-slate-300"></ul>
+                    </div>
+
+                    <!-- Card 2: Image Detection & Market Regime -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                        <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                            <span class="w-1.5 h-4 rounded-full bg-cyan-400"></span>
+                            步驟一：圖像辨識與趨勢體質
+                        </h3>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                                <p class="text-[11px] text-slate-400">標的與週期</p>
+                                <p id="res-symbol" class="text-sm font-semibold text-white mt-1 truncate">-</p>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                                <p class="text-[11px] text-slate-400">目前價格區間</p>
+                                <p id="res-price-range" class="text-sm font-mono font-semibold text-cyan-300 mt-1">-</p>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                                <p class="text-[11px] text-slate-400">趨勢判斷</p>
+                                <p id="res-trend" class="text-sm font-bold mt-1">-</p>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                                <p class="text-[11px] text-slate-400">均線結構</p>
+                                <p id="res-ma" class="text-sm font-medium text-slate-200 mt-1">-</p>
+                            </div>
+                        </div>
+                        <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                            <span class="text-xs text-slate-400 mr-1">圖面偵測指標：</span>
+                            <div id="res-indicators" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+                    </div>
+
+                    <!-- Card 3: Technical & Volume Analysis + Support/Resistance -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                        <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                            <span class="w-1.5 h-4 rounded-full bg-emerald-400"></span>
+                            步驟二：技術面、量價與關鍵攻防位
+                        </h3>
+                        <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+                            <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5">
+                                <p class="text-xs font-semibold text-slate-400 mb-1">K 棒型態與成交量</p>
+                                <p id="res-kbar-vol">-</p>
+                            </div>
+                            <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5">
+                                <p class="text-xs font-semibold text-slate-400 mb-1">型態與指標強弱</p>
+                                <p id="res-pattern-ind">-</p>
+                            </div>
+                        </div>
+
+                        <!-- Support & Resistance Pills -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                            <div class="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-3.5">
+                                <p class="text-xs font-semibold text-emerald-400 mb-2">近期支撐位 (Support)</p>
+                                <div id="res-supports" class="flex flex-wrap gap-2"></div>
+                            </div>
+                            <div class="bg-rose-500/5 border border-rose-500/20 rounded-xl p-3.5">
+                                <p class="text-xs font-semibold text-rose-400 mb-2">近期壓力位 (Resistance)</p>
+                                <div id="res-resistances" class="flex flex-wrap gap-2"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card 4: Scenario Planning -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="bg-slate-900 border border-emerald-500/25 rounded-2xl p-5 shadow-xl">
+                            <h4 class="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                                </svg>
+                                多頭／突破劇本
+                            </h4>
+                            <p id="res-bull-scenario" class="text-sm text-slate-300 leading-relaxed">-</p>
+                        </div>
+                        <div class="bg-slate-900 border border-rose-500/25 rounded-2xl p-5 shadow-xl">
+                            <h4 class="text-xs font-bold text-rose-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/>
+                                </svg>
+                                空頭／破位劇本
+                            </h4>
+                            <p id="res-bear-scenario" class="text-sm text-slate-300 leading-relaxed">-</p>
+                        </div>
+                    </div>
+
+                    <!-- Card 5: Interactive Position Sizer (Risk Management) -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                <span class="w-1.5 h-4 rounded-full bg-amber-400"></span>
+                                步驟三：互動式精準部位計算器 (Position Sizer)
+                            </h3>
+                            <!-- Long / Short Direction Toggle -->
+                            <div class="inline-flex items-center bg-slate-950 border border-slate-800 rounded-xl p-0.5">
+                                <button id="btn-dir-long" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600/90 text-white transition cursor-pointer">
+                                    做多 Long
+                                </button>
+                                <button id="btn-dir-short" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer">
+                                    做空 Short
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                            <div>
+                                <label for="calc-entry" class="block text-xs text-slate-400 mb-1">參考進場價</label>
+                                <input id="calc-entry" type="number" step="any" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-cyan-500" />
+                            </div>
+                            <div>
+                                <label for="calc-stop" class="block text-xs text-slate-400 mb-1">建議停損價 (防守點)</label>
+                                <input id="calc-stop" type="number" step="any" class="w-full bg-slate-950 border border-rose-500/50 rounded-xl px-3 py-2 text-sm font-mono text-rose-300 focus:outline-none focus:border-rose-400" />
+                            </div>
+                            <div>
+                                <label for="calc-target" class="block text-xs text-slate-400 mb-1">參考目標價 (選填)</label>
+                                <input id="calc-target" type="number" step="any" class="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-sm font-mono text-emerald-300 focus:outline-none focus:border-emerald-400" />
+                            </div>
+                        </div>
+
+                        <!-- Calculated Output Metrics -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                            <div>
+                                <p class="text-[11px] text-slate-400">單位風險空間</p>
+                                <p id="calc-risk-per-share" class="text-base font-mono font-bold text-slate-200 mt-0.5">-</p>
+                            </div>
+                            <div>
+                                <p id="calc-qty-label" class="text-[11px] text-slate-400">建議最大買進股數</p>
+                                <p id="calc-shares" class="text-base font-mono font-bold text-amber-400 mt-0.5">-</p>
+                                <p id="calc-lots" class="text-[11px] text-slate-400 mt-0.5"></p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] text-slate-400">預計投入總金額</p>
+                                <p id="calc-position-value" class="text-base font-mono font-bold text-cyan-300 mt-0.5">-</p>
+                                <p id="calc-capital-pct" class="text-[11px] text-slate-400 mt-0.5"></p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] text-slate-400">預估風報比 (R:R)</p>
+                                <p id="calc-rr" class="text-base font-mono font-bold text-emerald-400 mt-0.5">-</p>
+                            </div>
+                        </div>
+                        <p id="calc-warning" class="hidden text-xs text-rose-400 mt-2.5 flex items-center gap-1.5"></p>
+                    </div>
+
+                    <!-- Card 6: Export & Trade Memory Actions -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p class="text-xs font-semibold text-white">交易記憶閉環與追蹤管理</p>
+                            <p class="text-[11px] text-slate-400">一鍵加入多標的風控看板，或匯出 YAML 覆盤日誌</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="btn-add-to-portfolio" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-600/20 transition cursor-pointer flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                                </svg>
+                                加入多標的看板
+                            </button>
+                            <button id="btn-copy-md" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+                                複製文字報告
+                            </button>
+                            <button id="btn-copy-yaml" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition cursor-pointer">
+                                複製 YAML
+                            </button>
+                            <button id="btn-download-yaml" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition cursor-pointer flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                                </svg>
+                                下載 .yaml
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+
+        <!-- VIEW 2: Multi-Stock / Crypto Portfolio Risk Board -->
+        <div id="view-portfolio" class="hidden flex-col gap-6">
+
+            <!-- Drawdown Circuit Breaker Banner (Triggered on >= 3 consecutive losses) -->
+            <div id="banner-circuit-breaker" class="hidden bg-rose-950/45 border border-rose-500/45 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-rose-200">回撤斷路器已觸發 (Drawdown Circuit Breaker)</h3>
+                        <p id="circuit-breaker-msg" class="text-xs text-rose-300/90 mt-1">偵測到最近連續 3 筆以上已平倉交易為虧損。建議立即縮減單筆風險至 0.5%，避免情緒性凹單擴大回撤。</p>
+                    </div>
+                </div>
+                <button id="btn-apply-half-risk" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white shadow-md transition cursor-pointer shrink-0">
+                    一鍵將單筆風險降至 0.5%
+                </button>
+            </div>
+
+            <!-- Account Risk KPI Dashboard -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- KPI 1: Total Portfolio Heat -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-medium text-slate-400">帳戶總風險水位 (Heat)</p>
+                        <span id="kpi-heat-badge" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400">安全</span>
+                    </div>
+                    <p id="kpi-heat-pct" class="text-2xl font-mono font-bold text-white mt-2">0.00%</p>
+                    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2.5">
+                        <div id="kpi-heat-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p id="kpi-heat-amount" class="text-[11px] text-slate-400 mt-1.5">潛在總停損：0 元（警戒線 6%）</p>
+                </div>
+
+                <!-- KPI 2: Capital Utilization -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <p class="text-xs font-medium text-slate-400">持有中投入金額 / 資金佔比</p>
+                    <p id="kpi-invested" class="text-2xl font-mono font-bold text-cyan-300 mt-2">0 元</p>
+                    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2.5">
+                        <div id="kpi-util-bar" class="h-full bg-cyan-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p id="kpi-util-pct" class="text-[11px] text-slate-400 mt-1.5">資金使用率：0.0%（基準資金 300,000）</p>
+                </div>
+
+                <!-- KPI 3: Active / Watchlist Breakdown -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <p class="text-xs font-medium text-slate-400">核心＋衛星持倉分布</p>
+                    <p id="kpi-positions-count" class="text-2xl font-mono font-bold text-white mt-2">0 檔持有中</p>
+                    <div class="flex items-center gap-2 mt-3 text-[11px]">
+                        <span id="kpi-core-count" class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">核心存股 0</span>
+                        <span id="kpi-sat-count" class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25">衛星波段 0</span>
+                    </div>
+                </div>
+
+                <!-- KPI 4: Closed Trades Performance -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <p class="text-xs font-medium text-slate-400">已平倉績效（勝率 / 累計 R）</p>
+                    <p id="kpi-realized-r" class="text-2xl font-mono font-bold text-emerald-400 mt-2">0.00 R</p>
+                    <p id="kpi-winrate" class="text-[11px] text-slate-400 mt-3">勝率：-（共 0 筆已平倉）</p>
+                </div>
+            </div>
+
+            <!-- Portfolio Toolbar -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
+                <!-- Status Filters -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-filter="all" class="pf-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-white border border-slate-700 transition cursor-pointer">全部</button>
+                    <button type="button" data-filter="watchlist" class="pf-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">👀 觀察中</button>
+                    <button type="button" data-filter="active" class="pf-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">🔥 持有中</button>
+                    <button type="button" data-filter="closed" class="pf-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer">✅ 已平倉</button>
+                </div>
+
+                <!-- Portfolio Actions -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-manual-add" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        手動新增標的
+                    </button>
+                    <button id="btn-ai-portfolio-check" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white shadow-md transition flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                        <span id="btn-ai-pf-text">AI 整體持股健檢</span>
+                    </button>
+                    <button id="btn-export-json" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                        匯出備份
+                    </button>
+                    <button id="btn-import-json" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                        匯入還原
+                    </button>
+                    <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+                </div>
+            </div>
+
+            <!-- AI Portfolio Health Check Report Panel -->
+            <div id="panel-ai-pf-report" class="hidden bg-slate-900 border border-cyan-500/35 rounded-2xl p-5 shadow-xl">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h3 class="text-sm font-bold text-cyan-300 flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                        </svg>
+                        AI 多標的投組健檢報告 (Portfolio Manager)
+                    </h3>
+                    <button id="btn-close-pf-report" type="button" class="text-slate-400 hover:text-white text-xs px-2 py-1 rounded-lg bg-slate-800 cursor-pointer">收合</button>
+                </div>
+                <div id="ai-pf-report-content" class="text-sm text-slate-200 leading-relaxed space-y-2 whitespace-pre-line"></div>
+            </div>
+
+            <!-- Empty Portfolio State -->
+            <div id="portfolio-empty" class="bg-slate-900/60 border border-slate-800 border-dashed rounded-2xl p-10 text-center flex flex-col items-center justify-center">
+                <div class="w-14 h-14 rounded-2xl bg-slate-800/80 text-cyan-400 flex items-center justify-center mb-4">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                    </svg>
+                </div>
+                <h3 class="text-base font-bold text-white">目前尚無追蹤或持有標的</h3>
+                <p class="text-xs text-slate-400 max-w-md mt-2 leading-relaxed">
+                    您可以在「K 線截圖分析」完成後一鍵加入標的，或點擊上方「手動新增標的」開始管理多支股票與幣種的總風險水位。
+                </p>
+                <button id="btn-load-sample-portfolio" type="button" class="mt-5 px-4 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+                    載入 3 檔示範持股（體驗總風險儀表板）
+                </button>
+            </div>
+
+            <!-- Portfolio Cards Grid -->
+            <div id="portfolio-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+        </div>
+    </main>
+
+    <!-- Add / Edit Position Modal -->
+    <div id="modal-position" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl my-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="modal-pos-title" class="text-base font-bold text-white">新增追蹤／持股標的</h3>
+                <button id="btn-close-pos-modal" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <input id="pos-id" type="hidden" />
+            <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="col-span-2 sm:col-span-1">
+                    <label class="block text-slate-400 mb-1">標的名稱／代號 *</label>
+                    <input id="pos-symbol" type="text" placeholder="如：2330 台積電 / BTCUSDT" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div class="col-span-2 sm:col-span-1">
+                    <label class="block text-slate-400 mb-1">市場</label>
+                    <select id="pos-market" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        <option value="台股 (TWD)">台股 (TWD)</option>
+                        <option value="美股 (USD)">美股 (USD)</option>
+                        <option value="加密貨幣 (USDT)">加密貨幣 (USDT)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">狀態</label>
+                    <select id="pos-status" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        <option value="watchlist">👀 觀察中</option>
+                        <option value="active">🔥 持有中</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">方向</label>
+                    <select id="pos-direction" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        <option value="LONG">做多 (Long)</option>
+                        <option value="SHORT">做空 (Short)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">部位屬性</label>
+                    <select id="pos-role" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        <option value="satellite">衛星波段 (計入 Heat)</option>
+                        <option value="core">核心存股 (ETF/長期)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">族群標籤</label>
+                    <input id="pos-sector" type="text" placeholder="半導體 / AI / BTC / ETF" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">進場價 *</label>
+                    <input id="pos-entry" type="number" step="any" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-cyan-500" />
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">停損價 (防守點)</label>
+                    <input id="pos-stop" type="number" step="any" class="w-full bg-slate-950 border border-rose-500/40 rounded-xl px-3 py-2 text-sm font-mono text-rose-300 focus:outline-none focus:border-rose-400" />
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">目標價 (選填)</label>
+                    <input id="pos-target" type="number" step="any" class="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-sm font-mono text-emerald-300 focus:outline-none focus:border-emerald-400" />
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1">數量 (股 / 顆) *</label>
+                    <input id="pos-qty" type="number" step="any" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-amber-300 focus:outline-none focus:border-amber-400" />
+                </div>
+                <div class="col-span-2">
+                    <label class="block text-slate-400 mb-1">進場理由與紀律備註</label>
+                    <textarea id="pos-note" rows="2" placeholder="記錄突破理由、支撐位或紀律提醒..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 mt-5">
+                <button id="btn-cancel-pos" type="button" class="px-4 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">取消</button>
+                <button id="btn-save-pos" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition cursor-pointer">儲存至看板</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Close Trade / Post-Mortem Modal -->
+    <div id="modal-close-trade" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-white">平倉結算與盤後覆盤</h3>
+                <button id="btn-close-trade-x" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <p id="close-trade-summary" class="text-xs text-slate-400 mb-4"></p>
+            <input id="close-trade-id" type="hidden" />
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">實際出場價 *</label>
+                    <input id="close-trade-exit" type="number" step="any" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div id="close-trade-preview" class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs flex items-center justify-between">
+                    <span class="text-slate-400">預估結算損益 / R 倍數</span>
+                    <span id="close-trade-preview-val" class="font-mono font-bold text-slate-300">-</span>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">覆盤筆記（是否遵守紀律？情緒偏差？）</label>
+                    <textarea id="close-trade-note" rows="2" placeholder="例如：依紀律觸及停損果斷出場，未凹單。" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 mt-5">
+                <button id="btn-cancel-close-trade" type="button" class="px-4 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">取消</button>
+                <button id="btn-confirm-close-trade" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">確認平倉並寫入紀錄</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Optional API Key Modal -->
+    <div id="modal-api-key" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                    </svg>
+                    選填 Gemini API Key
+                </h3>
+                <button id="btn-close-modal" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                在已登入的 Canvas 環境中預設會自動注入金鑰（留空即可）。若遇到 403 權限錯誤或匯出至本機瀏覽器使用，可在此貼上您的 Gemini API Key（僅暫存於本機瀏覽器記憶體，不會上傳至任何第三方伺服器）。
+            </p>
+            <input id="input-custom-api-key" type="password" placeholder="貼上 AIzaSy... 開頭的金鑰（留空則使用系統預設）" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 mb-4 font-mono" />
+            <div class="flex items-center justify-end gap-2">
+                <button id="btn-clear-api-key" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">
+                    清除並恢復預設
+                </button>
+                <button id="btn-save-api-key" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">
+                    儲存設定
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * K線截圖 AI 風控分析助理 - Core Application Logic
+         * Self-contained multimodal K-line analysis & position sizing tool
+         * ============================================================================
+         */
+
+        // Leave API key empty; Canvas runtime injects it automatically when signed in
+        const apiKey = "";
+
+        // Application State
+        const state = {
+            imageBase64: null,      // Pure base64 string without data URI prefix
+            imageMimeType: "image/jpeg",
+            analysisResult: null,   // Parsed JSON response from Gemini or offline demo
+            isAnalyzing: false,
+            customApiKey: "",       // Optional user-provided key for standalone/logged-out mode
+            direction: "LONG",      // "LONG" | "SHORT"
+            lastCalculatedQty: 0,   // Latest qty computed by Position Sizer
+            activeTab: "analyzer",  // "analyzer" | "portfolio"
+            portfolioFilter: "all", // "all" | "watchlist" | "active" | "closed"
+            portfolio: []           // LocalStorage persisted array of tracked symbols
+        };
+
+        const STORAGE_KEY = "chart_discipline_portfolio_v1";
+
+        // DOM Elements Registry
+        const els = {
+            toastContainer: document.getElementById("toast-container"),
+            tabAnalyzer: document.getElementById("tab-analyzer"),
+            tabPortfolio: document.getElementById("tab-portfolio"),
+            badgeActiveCount: document.getElementById("badge-active-count"),
+            viewAnalyzer: document.getElementById("view-analyzer"),
+            viewPortfolio: document.getElementById("view-portfolio"),
+
+            dropzone: document.getElementById("dropzone"),
+            fileInput: document.getElementById("file-input"),
+            uploadPlaceholder: document.getElementById("upload-placeholder"),
+            previewContainer: document.getElementById("preview-container"),
+            previewImage: document.getElementById("preview-image"),
+            scanOverlay: document.getElementById("scan-overlay"),
+            btnClearImage: document.getElementById("btn-clear-image"),
+            btnDemoChart: document.getElementById("btn-demo-chart"),
+            btnApiSettings: document.getElementById("btn-api-settings"),
+
+            inputMarket: document.getElementById("input-market"),
+            inputTimeframe: document.getElementById("input-timeframe"),
+            inputCapital: document.getElementById("input-capital"),
+            inputRiskPct: document.getElementById("input-risk-pct"),
+            inputNote: document.getElementById("input-note"),
+            displayMaxLoss: document.getElementById("display-max-loss"),
+
+            btnAnalyze: document.getElementById("btn-analyze"),
+            btnAnalyzeText: document.getElementById("btn-analyze-text"),
+
+            stateEmpty: document.getElementById("state-empty"),
+            btnEmptyOfflineDemo: document.getElementById("btn-empty-offline-demo"),
+            stateLoading: document.getElementById("state-loading"),
+            stateError: document.getElementById("state-error"),
+            errorDetailMsg: document.getElementById("error-detail-msg"),
+            btnErrorOpenKey: document.getElementById("btn-error-open-key"),
+            btnOfflineDemo: document.getElementById("btn-offline-demo"),
+            stateResult: document.getElementById("state-result"),
+
+            // Result Cards
+            cardDisciplineGate: document.getElementById("card-discipline-gate"),
+            gateDot: document.getElementById("gate-dot"),
+            gateBadge: document.getElementById("gate-badge"),
+            gateSummary: document.getElementById("gate-summary"),
+            gateReminders: document.getElementById("gate-reminders"),
+
+            resSymbol: document.getElementById("res-symbol"),
+            resPriceRange: document.getElementById("res-price-range"),
+            resTrend: document.getElementById("res-trend"),
+            resMa: document.getElementById("res-ma"),
+            resIndicators: document.getElementById("res-indicators"),
+            resKbarVol: document.getElementById("res-kbar-vol"),
+            resPatternInd: document.getElementById("res-pattern-ind"),
+            resSupports: document.getElementById("res-supports"),
+            resResistances: document.getElementById("res-resistances"),
+            resBullScenario: document.getElementById("res-bull-scenario"),
+            resBearScenario: document.getElementById("res-bear-scenario"),
+
+            // Position Sizer
+            btnDirLong: document.getElementById("btn-dir-long"),
+            btnDirShort: document.getElementById("btn-dir-short"),
+            calcQtyLabel: document.getElementById("calc-qty-label"),
+            calcEntry: document.getElementById("calc-entry"),
+            calcStop: document.getElementById("calc-stop"),
+            calcTarget: document.getElementById("calc-target"),
+            calcRiskPerShare: document.getElementById("calc-risk-per-share"),
+            calcShares: document.getElementById("calc-shares"),
+            calcLots: document.getElementById("calc-lots"),
+            calcPositionValue: document.getElementById("calc-position-value"),
+            calcCapitalPct: document.getElementById("calc-capital-pct"),
+            calcRr: document.getElementById("calc-rr"),
+            calcWarning: document.getElementById("calc-warning"),
+
+            // Export Actions
+            btnAddToPortfolio: document.getElementById("btn-add-to-portfolio"),
+            btnCopyMd: document.getElementById("btn-copy-md"),
+            btnCopyYaml: document.getElementById("btn-copy-yaml"),
+            btnDownloadYaml: document.getElementById("btn-download-yaml"),
+
+            // Portfolio View Elements
+            bannerCircuitBreaker: document.getElementById("banner-circuit-breaker"),
+            circuitBreakerMsg: document.getElementById("circuit-breaker-msg"),
+            btnApplyHalfRisk: document.getElementById("btn-apply-half-risk"),
+            kpiHeatBadge: document.getElementById("kpi-heat-badge"),
+            kpiHeatPct: document.getElementById("kpi-heat-pct"),
+            kpiHeatBar: document.getElementById("kpi-heat-bar"),
+            kpiHeatAmount: document.getElementById("kpi-heat-amount"),
+            kpiInvested: document.getElementById("kpi-invested"),
+            kpiUtilBar: document.getElementById("kpi-util-bar"),
+            kpiUtilPct: document.getElementById("kpi-util-pct"),
+            kpiPositionsCount: document.getElementById("kpi-positions-count"),
+            kpiCoreCount: document.getElementById("kpi-core-count"),
+            kpiSatCount: document.getElementById("kpi-sat-count"),
+            kpiRealizedR: document.getElementById("kpi-realized-r"),
+            kpiWinrate: document.getElementById("kpi-winrate"),
+            btnManualAdd: document.getElementById("btn-manual-add"),
+            btnAiPortfolioCheck: document.getElementById("btn-ai-portfolio-check"),
+            btnAiPfText: document.getElementById("btn-ai-pf-text"),
+            btnExportJson: document.getElementById("btn-export-json"),
+            btnImportJson: document.getElementById("btn-import-json"),
+            inputImportJson: document.getElementById("input-import-json"),
+            panelAiPfReport: document.getElementById("panel-ai-pf-report"),
+            btnClosePfReport: document.getElementById("btn-close-pf-report"),
+            aiPfReportContent: document.getElementById("ai-pf-report-content"),
+            portfolioEmpty: document.getElementById("portfolio-empty"),
+            btnLoadSamplePortfolio: document.getElementById("btn-load-sample-portfolio"),
+            portfolioList: document.getElementById("portfolio-list"),
+
+            // Position Add/Edit Modal
+            modalPosition: document.getElementById("modal-position"),
+            modalPosTitle: document.getElementById("modal-pos-title"),
+            btnClosePosModal: document.getElementById("btn-close-pos-modal"),
+            posId: document.getElementById("pos-id"),
+            posSymbol: document.getElementById("pos-symbol"),
+            posMarket: document.getElementById("pos-market"),
+            posStatus: document.getElementById("pos-status"),
+            posDirection: document.getElementById("pos-direction"),
+            posRole: document.getElementById("pos-role"),
+            posSector: document.getElementById("pos-sector"),
+            posEntry: document.getElementById("pos-entry"),
+            posStop: document.getElementById("pos-stop"),
+            posTarget: document.getElementById("pos-target"),
+            posQty: document.getElementById("pos-qty"),
+            posNote: document.getElementById("pos-note"),
+            btnCancelPos: document.getElementById("btn-cancel-pos"),
+            btnSavePos: document.getElementById("btn-save-pos"),
+
+            // Close Trade Modal
+            modalCloseTrade: document.getElementById("modal-close-trade"),
+            btnCloseTradeX: document.getElementById("btn-close-trade-x"),
+            closeTradeSummary: document.getElementById("close-trade-summary"),
+            closeTradeId: document.getElementById("close-trade-id"),
+            closeTradeExit: document.getElementById("close-trade-exit"),
+            closeTradePreviewVal: document.getElementById("close-trade-preview-val"),
+            closeTradeNote: document.getElementById("close-trade-note"),
+            btnCancelCloseTrade: document.getElementById("btn-cancel-close-trade"),
+            btnConfirmCloseTrade: document.getElementById("btn-confirm-close-trade"),
+
+            // Modal Elements
+            modalApiKey: document.getElementById("modal-api-key"),
+            btnCloseModal: document.getElementById("btn-close-modal"),
+            inputCustomApiKey: document.getElementById("input-custom-api-key"),
+            btnClearApiKey: document.getElementById("btn-clear-api-key"),
+            btnSaveApiKey: document.getElementById("btn-save-api-key")
+        };
+
+        /**
+         * Non-blocking toast notification (replaces alert)
+         */
+        function showToast(message, type = "info") {
+            const toast = document.createElement("div");
+            const colorMap = {
+                success: "bg-emerald-950/95 border-emerald-500/40 text-emerald-200",
+                error: "bg-rose-950/95 border-rose-500/40 text-rose-200",
+                info: "bg-slate-900/95 border-cyan-500/40 text-slate-200"
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl text-xs font-medium leading-relaxed transition-all duration-300 ${colorMap[type] || colorMap.info}`;
+            toast.textContent = message;
+            els.toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = "0";
+                toast.style.transform = "translateY(8px)";
+                setTimeout(() => toast.remove(), 300);
+            }, 3600);
+        }
+
+        /**
+         * Returns currency label based on selected market
+         */
+        function getCurrencyUnit() {
+            const market = els.inputMarket.value;
+            if (market.includes("USD") && !market.includes("USDT")) return "USD";
+            if (market.includes("USDT")) return "USDT";
+            return "元";
+        }
+
+        /**
+         * Updates the 1R max loss display in real time
+         */
+        function updateMaxLossDisplay() {
+            const capital = Math.max(0, parseFloat(els.inputCapital.value) || 0);
+            const riskPct = Math.max(0, parseFloat(els.inputRiskPct.value) || 0);
+            const maxLoss = capital * (riskPct / 100);
+            els.displayMaxLoss.textContent = `${maxLoss.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} ${getCurrencyUnit()}`;
+            if (state.analysisResult) {
+                recalculatePosition();
+            }
+            saveLocalState();
+            renderPortfolio();
+        }
+
+        /**
+         * Interactive Position Sizer Calculation (1R Risk Model - Supports Long/Short & Crypto Decimals)
+         */
+        function setDirection(dir) {
+            state.direction = dir;
+            if (dir === "LONG") {
+                els.btnDirLong.className = "px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600/90 text-white transition cursor-pointer";
+                els.btnDirShort.className = "px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer";
+            } else {
+                els.btnDirShort.className = "px-3 py-1 rounded-lg text-xs font-semibold bg-rose-600/90 text-white transition cursor-pointer";
+                els.btnDirLong.className = "px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer";
+            }
+            recalculatePosition();
+        }
+
+        function recalculatePosition() {
+            const capital = Math.max(0, parseFloat(els.inputCapital.value) || 0);
+            const riskPct = Math.max(0, parseFloat(els.inputRiskPct.value) || 0);
+            const maxLoss = capital * (riskPct / 100);
+            const unit = getCurrencyUnit();
+            const isTaiwanStock = els.inputMarket.value.includes("台股");
+            const isCrypto = els.inputMarket.value.includes("加密貨幣");
+            const isLong = state.direction === "LONG";
+
+            els.calcQtyLabel.textContent = isCrypto
+                ? (isLong ? "建議最大買進顆數" : "建議最大做空顆數")
+                : (isLong ? "建議最大買進股數" : "建議最大放空股數");
+
+            const entry = parseFloat(els.calcEntry.value);
+            const stop = parseFloat(els.calcStop.value);
+            const target = parseFloat(els.calcTarget.value);
+
+            els.calcWarning.classList.add("hidden");
+            els.calcWarning.textContent = "";
+            state.lastCalculatedQty = 0;
+
+            if (!entry || !stop || entry <= 0 || stop <= 0) {
+                els.calcRiskPerShare.textContent = "-";
+                els.calcShares.textContent = "-";
+                els.calcLots.textContent = "";
+                els.calcPositionValue.textContent = "-";
+                els.calcCapitalPct.textContent = "";
+                els.calcRr.textContent = "-";
+                return;
+            }
+
+            const riskPerUnit = isLong ? (entry - stop) : (stop - entry);
+            if (riskPerUnit <= 0) {
+                els.calcRiskPerShare.textContent = "無效";
+                els.calcShares.textContent = isCrypto ? "0 顆" : "0 股";
+                els.calcLots.textContent = "";
+                els.calcPositionValue.textContent = "-";
+                els.calcCapitalPct.textContent = "";
+                els.calcRr.textContent = "-";
+                els.calcWarning.textContent = isLong
+                    ? "⚠️ 做多模式下，停損價必須「低於」參考進場價。"
+                    : "⚠️ 做空模式下，停損價必須「高於」參考進場價。";
+                els.calcWarning.classList.remove("hidden");
+                return;
+            }
+
+            const rawQty = isCrypto
+                ? Math.floor((maxLoss / riskPerUnit) * 10000) / 10000
+                : Math.floor(maxLoss / riskPerUnit);
+            const maxAffordableQty = isCrypto
+                ? Math.floor((capital / entry) * 10000) / 10000
+                : Math.floor(capital / entry);
+            const finalQty = Math.min(rawQty, maxAffordableQty);
+            state.lastCalculatedQty = finalQty;
+
+            const positionValue = finalQty * entry;
+            const capitalUsagePct = capital > 0 ? (positionValue / capital) * 100 : 0;
+
+            els.calcRiskPerShare.textContent = `${riskPerUnit.toLocaleString("zh-TW", { maximumFractionDigits: 4 })} ${unit}`;
+
+            if (isCrypto) {
+                els.calcShares.textContent = `${finalQty.toLocaleString("zh-TW", { maximumFractionDigits: 4 })} 顆`;
+                els.calcLots.textContent = `1R 上限 ${maxLoss.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} ${unit}`;
+            } else {
+                els.calcShares.textContent = `${finalQty.toLocaleString("zh-TW")} 股`;
+                if (isTaiwanStock) {
+                    const lots = Math.floor(finalQty / 1000);
+                    const oddShares = finalQty % 1000;
+                    els.calcLots.textContent = lots > 0 ? `約 ${lots} 張 + ${oddShares} 股零股` : `零股 ${oddShares} 股`;
+                } else {
+                    els.calcLots.textContent = `1R 上限 ${maxLoss.toLocaleString("zh-TW", { maximumFractionDigits: 0 })} ${unit}`;
+                }
+            }
+
+            els.calcPositionValue.textContent = `${positionValue.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} ${unit}`;
+            els.calcCapitalPct.textContent = `佔總資金 ${capitalUsagePct.toFixed(1)}%`;
+
+            const rewardPerUnit = target ? (isLong ? (target - entry) : (entry - target)) : 0;
+            if (target && rewardPerUnit > 0) {
+                const rr = rewardPerUnit / riskPerUnit;
+                els.calcRr.textContent = `1 : ${rr.toFixed(2)}`;
+                els.calcRr.className = `text-base font-mono font-bold mt-0.5 ${rr >= 2 ? "text-emerald-400" : rr >= 1.2 ? "text-amber-300" : "text-rose-400"}`;
+            } else {
+                els.calcRr.textContent = "-";
+                els.calcRr.className = "text-base font-mono font-bold mt-0.5 text-slate-400";
+            }
+
+            if (rawQty > maxAffordableQty) {
+                els.calcWarning.textContent = "💡 依 1R 停損計算的部位超過總資金上限（1x 現貨），已自動調整為總資金可負擔之最大部位。";
+                els.calcWarning.classList.remove("hidden");
+            }
+        }
+
+        /**
+         * ============================================================================
+         * Multi-Stock / Crypto Portfolio Risk Manager (LocalStorage + Portfolio Heat)
+         * ============================================================================
+         */
+        function loadLocalState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                if (saved.capital) els.inputCapital.value = saved.capital;
+                if (saved.riskPct) els.inputRiskPct.value = saved.riskPct;
+                if (Array.isArray(saved.portfolio)) state.portfolio = saved.portfolio;
+            } catch (err) {
+                // Ignore corrupted storage
+            }
+        }
+
+        function saveLocalState() {
+            try {
+                const payload = {
+                    capital: parseFloat(els.inputCapital.value) || 300000,
+                    riskPct: parseFloat(els.inputRiskPct.value) || 1.0,
+                    portfolio: state.portfolio
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (err) {
+                // Ignore storage quota errors in sandboxed iframes
+            }
+        }
+
+        function switchTab(tab) {
+            state.activeTab = tab;
+            if (tab === "analyzer") {
+                els.viewAnalyzer.classList.remove("hidden");
+                els.viewPortfolio.classList.add("hidden");
+                els.viewPortfolio.classList.remove("flex");
+                els.tabAnalyzer.className = "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 text-white shadow-md transition flex items-center gap-2 cursor-pointer";
+                els.tabPortfolio.className = "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition flex items-center gap-2 cursor-pointer";
+            } else {
+                els.viewAnalyzer.classList.add("hidden");
+                els.viewPortfolio.classList.remove("hidden");
+                els.viewPortfolio.classList.add("flex");
+                els.tabPortfolio.className = "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 text-white shadow-md transition flex items-center gap-2 cursor-pointer";
+                els.tabAnalyzer.className = "px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition flex items-center gap-2 cursor-pointer";
+                renderPortfolio();
+            }
+        }
+
+        function calcItemRiskAmount(item) {
+            if (!item.entry || !item.stop || !item.qty) return 0;
+            const diff = item.direction === "SHORT" ? (item.stop - item.entry) : (item.entry - item.stop);
+            return diff > 0 ? diff * item.qty : 0;
+        }
+
+        function calcItemPnlAndR(item, exitPrice) {
+            const diff = item.direction === "SHORT" ? (item.entry - exitPrice) : (exitPrice - item.entry);
+            const pnl = diff * item.qty;
+            const riskAmt = calcItemRiskAmount(item);
+            const rMult = riskAmt > 0 ? pnl / riskAmt : 0;
+            return { pnl, rMult };
+        }
+
+        function renderPortfolio() {
+            const capital = Math.max(1, parseFloat(els.inputCapital.value) || 300000);
+            const unit = getCurrencyUnit();
+
+            const activeItems = state.portfolio.filter((p) => p.status === "active");
+            const closedItems = state.portfolio.filter((p) => p.status === "closed");
+
+            // Update Header Badge
+            els.badgeActiveCount.textContent = String(activeItems.length);
+
+            // Calculate Portfolio Heat & Utilization
+            let totalHeatAmt = 0;
+            let totalInvested = 0;
+            let coreCount = 0;
+            let satCount = 0;
+
+            activeItems.forEach((item) => {
+                totalInvested += (item.entry || 0) * (item.qty || 0);
+                if (item.role === "core") {
+                    coreCount++;
+                } else {
+                    satCount++;
+                    totalHeatAmt += calcItemRiskAmount(item);
+                }
+            });
+
+            const heatPct = (totalHeatAmt / capital) * 100;
+            const utilPct = (totalInvested / capital) * 100;
+
+            els.kpiHeatPct.textContent = `${heatPct.toFixed(2)}%`;
+            els.kpiHeatAmount.textContent = `潛在總停損：${totalHeatAmt.toLocaleString("zh-TW", { maximumFractionDigits: 0 })} ${unit}（警戒線 6%）`;
+            els.kpiHeatBar.style.width = `${Math.min(100, (heatPct / 8) * 100)}%`;
+
+            if (heatPct >= 6) {
+                els.kpiHeatBadge.textContent = "超標・禁止加倉";
+                els.kpiHeatBadge.className = "px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30";
+                els.kpiHeatBar.className = "h-full bg-rose-500 rounded-full transition-all duration-300";
+            } else if (heatPct >= 3.5) {
+                els.kpiHeatBadge.textContent = "警戒水位";
+                els.kpiHeatBadge.className = "px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30";
+                els.kpiHeatBar.className = "h-full bg-amber-400 rounded-full transition-all duration-300";
+            } else {
+                els.kpiHeatBadge.textContent = "安全水位";
+                els.kpiHeatBadge.className = "px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400";
+                els.kpiHeatBar.className = "h-full bg-emerald-500 rounded-full transition-all duration-300";
+            }
+
+            els.kpiInvested.textContent = `${totalInvested.toLocaleString("zh-TW", { maximumFractionDigits: 0 })} ${unit}`;
+            els.kpiUtilBar.style.width = `${Math.min(100, utilPct)}%`;
+            els.kpiUtilPct.textContent = `資金使用率：${utilPct.toFixed(1)}%（基準資金 ${capital.toLocaleString("zh-TW")}）`;
+
+            els.kpiPositionsCount.textContent = `${activeItems.length} 檔持有中`;
+            els.kpiCoreCount.textContent = `核心存股 ${coreCount}`;
+            els.kpiSatCount.textContent = `衛星波段 ${satCount}`;
+
+            // Closed Trades Performance & Circuit Breaker Check
+            let totalR = 0;
+            let wins = 0;
+            let consecutiveLosses = 0;
+            const sortedClosed = [...closedItems].sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0));
+
+            sortedClosed.forEach((item, idx) => {
+                const pnl = item.realizedPnl || 0;
+                totalR += item.realizedR || 0;
+                if (pnl > 0) wins++;
+            });
+            for (const item of sortedClosed) {
+                if ((item.realizedPnl || 0) < 0) consecutiveLosses++;
+                else break;
+            }
+
+            els.kpiRealizedR.textContent = `${totalR >= 0 ? "+" : ""}${totalR.toFixed(2)} R`;
+            els.kpiRealizedR.className = `text-2xl font-mono font-bold mt-2 ${totalR >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+            const winRateStr = closedItems.length ? `${((wins / closedItems.length) * 100).toFixed(0)}%` : "-";
+            els.kpiWinrate.textContent = `勝率：${winRateStr}（共 ${closedItems.length} 筆已平倉）`;
+
+            if (consecutiveLosses >= 3) {
+                els.circuitBreakerMsg.textContent = `偵測到最近連續 ${consecutiveLosses} 筆已平倉交易為虧損！依風控紀律建議將單筆風險縮減至 0.5%，保護本金並重新檢視策略。`;
+                els.bannerCircuitBreaker.classList.remove("hidden");
+                els.bannerCircuitBreaker.classList.add("flex");
+            } else {
+                els.bannerCircuitBreaker.classList.add("hidden");
+                els.bannerCircuitBreaker.classList.remove("flex");
+            }
+
+            // Filter List
+            const filtered = state.portfolioFilter === "all"
+                ? state.portfolio
+                : state.portfolio.filter((p) => p.status === state.portfolioFilter);
+
+            if (filtered.length === 0) {
+                els.portfolioEmpty.classList.remove("hidden");
+                els.portfolioList.innerHTML = "";
+                return;
+            }
+
+            els.portfolioEmpty.classList.add("hidden");
+            els.portfolioList.innerHTML = "";
+
+            const statusBadgeMap = {
+                watchlist: { text: "👀 觀察中", cls: "bg-slate-800 text-slate-300 border-slate-700" },
+                active: { text: "🔥 持有中", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
+                closed: { text: "✅ 已平倉", cls: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30" }
+            };
+
+            filtered.forEach((item) => {
+                const badge = statusBadgeMap[item.status] || statusBadgeMap.watchlist;
+                const riskAmt = calcItemRiskAmount(item);
+                const heatItemPct = (riskAmt / capital) * 100;
+                const posVal = (item.entry || 0) * (item.qty || 0);
+                const isCrypto = (item.market || "").includes("加密貨幣");
+                const qtyStr = `${(item.qty || 0).toLocaleString("zh-TW", { maximumFractionDigits: isCrypto ? 4 : 0 })} ${isCrypto ? "顆" : "股"}`;
+
+                const card = document.createElement("div");
+                card.className = "bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 shadow-xl flex flex-col justify-between gap-3 transition";
+
+                const closedHtml = item.status === "closed"
+                    ? `<div class="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between text-xs">
+                            <span class="text-slate-400">出場價 <strong class="font-mono text-white">${item.exitPrice}</strong></span>
+                            <span class="font-mono font-bold ${(item.realizedPnl || 0) >= 0 ? "text-emerald-400" : "text-rose-400"}">
+                                ${(item.realizedPnl || 0) >= 0 ? "+" : ""}${(item.realizedPnl || 0).toLocaleString("zh-TW", { maximumFractionDigits: 1 })} (${(item.realizedR || 0) >= 0 ? "+" : ""}${(item.realizedR || 0).toFixed(2)}R)
+                            </span>
+                       </div>`
+                    : "";
+
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <h4 class="text-sm font-bold text-white truncate"></h4>
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${item.direction === "SHORT" ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/20 text-emerald-300"}">${item.direction === "SHORT" ? "做空" : "做多"}</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 mt-1 flex-wrap text-[11px] text-slate-400">
+                                    <span>${item.market || "台股"}</span>
+                                    <span>・</span>
+                                    <span class="${item.role === "core" ? "text-indigo-300" : "text-amber-300"}">${item.role === "core" ? "核心存股" : "衛星波段"}</span>
+                                    ${item.sector ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]"></span>` : ""}
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-lg text-[11px] font-semibold border shrink-0 ${badge.cls}">${badge.text}</span>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 mt-3 bg-slate-950/80 border border-slate-800/80 rounded-xl p-2.5 text-center">
+                            <div>
+                                <p class="text-[10px] text-slate-400">進場價</p>
+                                <p class="text-xs font-mono font-semibold text-white mt-0.5">${item.entry || "-"}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] text-slate-400">停損價</p>
+                                <p class="text-xs font-mono font-semibold text-rose-300 mt-0.5">${item.stop || "-"}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] text-slate-400">目標價</p>
+                                <p class="text-xs font-mono font-semibold text-emerald-300 mt-0.5">${item.target || "-"}</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between text-xs mt-2.5 px-1">
+                            <span class="text-slate-400">部位：<strong class="text-slate-200 font-mono">${qtyStr}</strong> (${posVal.toLocaleString("zh-TW", { maximumFractionDigits: 0 })})</span>
+                            ${item.role !== "core" && item.status !== "closed" ? `<span class="font-mono text-amber-300">Heat ${heatItemPct.toFixed(2)}%</span>` : ""}
+                        </div>
+
+                        ${closedHtml}
+                        ${item.note ? `<p class="text-[11px] text-slate-400 mt-2 bg-slate-950/50 rounded-lg p-2 line-clamp-2"></p>` : ""}
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                        <div class="flex items-center gap-1.5">
+                            ${item.status === "watchlist" ? `<button type="button" class="act-activate px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/30 transition cursor-pointer">轉為持有中</button>` : ""}
+                            ${item.status === "active" ? `<button type="button" class="act-close px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-600/20 hover:bg-cyan-600/35 text-cyan-300 border border-cyan-500/30 transition cursor-pointer">平倉結算</button>` : ""}
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" class="act-edit px-2 py-1 rounded-lg text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer">編輯</button>
+                            <button type="button" class="act-delete px-2 py-1 rounded-lg text-[11px] text-rose-400 hover:text-rose-200 hover:bg-rose-950/60 transition cursor-pointer">刪除</button>
+                        </div>
+                    </div>
+                `;
+
+                // Safe text injection for user-controlled strings
+                card.querySelector("h4").textContent = item.symbol || "未命名標的";
+                if (item.sector) {
+                    const secEl = card.querySelector("span.bg-slate-800");
+                    if (secEl) secEl.textContent = item.sector;
+                }
+                if (item.note) {
+                    const noteEl = card.querySelector("p.line-clamp-2");
+                    if (noteEl) noteEl.textContent = item.note;
+                }
+
+                // Wire card buttons
+                const btnAct = card.querySelector(".act-activate");
+                if (btnAct) {
+                    btnAct.addEventListener("click", () => {
+                        item.status = "active";
+                        saveLocalState();
+                        renderPortfolio();
+                        showToast(`已將「${item.symbol}」轉為持有中並計入總風險水位。`, "success");
+                    });
+                }
+                const btnClose = card.querySelector(".act-close");
+                if (btnClose) {
+                    btnClose.addEventListener("click", () => openCloseTradeModal(item));
+                }
+                card.querySelector(".act-edit").addEventListener("click", () => openPositionModal(item));
+                card.querySelector(".act-delete").addEventListener("click", () => {
+                    state.portfolio = state.portfolio.filter((p) => p.id !== item.id);
+                    saveLocalState();
+                    renderPortfolio();
+                    showToast(`已移除「${item.symbol}」。`, "info");
+                });
+
+                els.portfolioList.appendChild(card);
+            });
+        }
+
+        function openPositionModal(existingItem = null, prefill = null) {
+            const data = existingItem || prefill || {};
+            els.modalPosTitle.textContent = existingItem ? "編輯追蹤／持股標的" : "新增追蹤／持股標的";
+            els.posId.value = existingItem ? existingItem.id : "";
+            els.posSymbol.value = data.symbol || "";
+            els.posMarket.value = data.market || els.inputMarket.value;
+            els.posStatus.value = data.status || "watchlist";
+            els.posDirection.value = data.direction || state.direction || "LONG";
+            els.posRole.value = data.role || "satellite";
+            els.posSector.value = data.sector || "";
+            els.posEntry.value = data.entry || "";
+            els.posStop.value = data.stop || "";
+            els.posTarget.value = data.target || "";
+            els.posQty.value = data.qty || "";
+            els.posNote.value = data.note || "";
+            els.modalPosition.classList.remove("hidden");
+        }
+
+        function savePositionFromModal() {
+            const symbol = els.posSymbol.value.trim();
+            const entry = parseFloat(els.posEntry.value) || 0;
+            const qty = parseFloat(els.posQty.value) || 0;
+
+            if (!symbol || entry <= 0 || qty <= 0) {
+                showToast("請填寫標的名稱、大於 0 的進場價與數量。", "error");
+                return;
+            }
+
+            const existingId = els.posId.value;
+            const record = {
+                id: existingId || `pos_${Date.now()}`,
+                symbol,
+                market: els.posMarket.value,
+                status: els.posStatus.value,
+                direction: els.posDirection.value,
+                role: els.posRole.value,
+                sector: els.posSector.value.trim(),
+                entry,
+                stop: parseFloat(els.posStop.value) || 0,
+                target: parseFloat(els.posTarget.value) || 0,
+                qty,
+                note: els.posNote.value.trim(),
+                updatedAt: Date.now()
+            };
+
+            if (existingId) {
+                const idx = state.portfolio.findIndex((p) => p.id === existingId);
+                if (idx >= 0) {
+                    state.portfolio[idx] = { ...state.portfolio[idx], ...record };
+                }
+            } else {
+                state.portfolio.unshift(record);
+            }
+
+            saveLocalState();
+            els.modalPosition.classList.add("hidden");
+            renderPortfolio();
+            showToast(`已儲存「${symbol}」至多標的看板！`, "success");
+        }
+
+        function openCloseTradeModal(item) {
+            els.closeTradeId.value = item.id;
+            els.closeTradeSummary.textContent = `${item.symbol} (${item.direction === "SHORT" ? "做空" : "做多"})｜進場價 ${item.entry}｜數量 ${item.qty}`;
+            els.closeTradeExit.value = item.target || item.entry;
+            els.closeTradeNote.value = item.note || "";
+            updateCloseTradePreview();
+            els.modalCloseTrade.classList.remove("hidden");
+        }
+
+        function updateCloseTradePreview() {
+            const item = state.portfolio.find((p) => p.id === els.closeTradeId.value);
+            const exitPrice = parseFloat(els.closeTradeExit.value);
+            if (!item || !exitPrice || exitPrice <= 0) {
+                els.closeTradePreviewVal.textContent = "-";
+                return;
+            }
+            const { pnl, rMult } = calcItemPnlAndR(item, exitPrice);
+            els.closeTradePreviewVal.textContent = `${pnl >= 0 ? "+" : ""}${pnl.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} (${rMult >= 0 ? "+" : ""}${rMult.toFixed(2)} R)`;
+            els.closeTradePreviewVal.className = `font-mono font-bold ${pnl >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+        }
+
+        function confirmCloseTrade() {
+            const item = state.portfolio.find((p) => p.id === els.closeTradeId.value);
+            const exitPrice = parseFloat(els.closeTradeExit.value);
+            if (!item || !exitPrice || exitPrice <= 0) {
+                showToast("請輸入有效的出場價。", "error");
+                return;
+            }
+            const { pnl, rMult } = calcItemPnlAndR(item, exitPrice);
+            item.status = "closed";
+            item.exitPrice = exitPrice;
+            item.realizedPnl = pnl;
+            item.realizedR = rMult;
+            item.note = els.closeTradeNote.value.trim();
+            item.closedAt = Date.now();
+
+            saveLocalState();
+            els.modalCloseTrade.classList.add("hidden");
+            renderPortfolio();
+            showToast(`「${item.symbol}」已完成平倉結算（${rMult >= 0 ? "+" : ""}${rMult.toFixed(2)}R）！`, "success");
+        }
+
+        function loadSamplePortfolio() {
+            state.portfolio = [
+                {
+                    id: "sample_1",
+                    symbol: "0050 元大台灣50",
+                    market: "台股 (TWD)",
+                    status: "active",
+                    direction: "LONG",
+                    role: "core",
+                    sector: "大盤ETF",
+                    entry: 192,
+                    stop: 0,
+                    target: 0,
+                    qty: 500,
+                    note: "核心長期存股部位，定期檢視配置比例。"
+                },
+                {
+                    id: "sample_2",
+                    symbol: "2330 台積電",
+                    market: "台股 (TWD)",
+                    status: "active",
+                    direction: "LONG",
+                    role: "satellite",
+                    sector: "半導體",
+                    entry: 960,
+                    stop: 935,
+                    target: 1020,
+                    qty: 100,
+                    note: "VCP 突破頸線進場，跌破 935 嚴格停損。"
+                },
+                {
+                    id: "sample_3",
+                    symbol: "BTCUSDT",
+                    market: "加密貨幣 (USDT)",
+                    status: "watchlist",
+                    direction: "LONG",
+                    role: "satellite",
+                    sector: "主流幣",
+                    entry: 92500,
+                    stop: 89500,
+                    target: 99500,
+                    qty: 0.03,
+                    note: "觀察 4H 整理區間突破量能，尚未進場。"
+                }
+            ];
+            saveLocalState();
+            renderPortfolio();
+            showToast("已載入 3 檔示範標的（含核心存股與衛星波段）。", "success");
+        }
+
+        async function runAiPortfolioCheck() {
+            if (state.portfolio.length === 0) {
+                showToast("看板目前沒有標的，請先新增或載入示範持股。", "error");
+                return;
+            }
+
+            els.btnAiPortfolioCheck.disabled = true;
+            els.btnAiPfText.textContent = "AI 投組健檢中...";
+
+            const capital = parseFloat(els.inputCapital.value) || 300000;
+            const summaryLines = state.portfolio.map((p) => {
+                const risk = calcItemRiskAmount(p);
+                return `- [${p.status}] ${p.symbol} (${p.market}, ${p.direction}, ${p.role}, 族群:${p.sector || "未填"}) 進場:${p.entry} 停損:${p.stop || "無"} 目標:${p.target || "無"} 數量:${p.qty} 潛在停損:${risk.toFixed(1)}`;
+            }).join("\n");
+
+            const prompt = `你是一位嚴謹的投資組合風控官（Portfolio Manager）。請針對以下散戶的追蹤與持股清單（基準總資金 ${capital}），用繁體中文給出 4 點簡潔、具體且客觀的健檢建議：
+1. 族群集中度與相關性風險（是否過度集中在單一產業或單一市場）
+2. 總體風險水位 (Portfolio Heat) 與核心／衛星比例評估
+3. 若大盤急跌 3%~5%，最危險的部位與應優先檢查的停損點
+4. 接下來最具體的紀律行動建議（不喊盤、不報明牌）
+
+目前清單：
+${summaryLines}`;
+
+            try {
+                const activeKey = state.customApiKey || apiKey;
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`;
+                const response = await fetchWithRetry(apiUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        contents: [{ role: "user", parts: [{ text: prompt }] }],
+                        generationConfig: { temperature: 0.3 }
+                    })
+                });
+                const data = await response.json();
+                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) throw new Error("未取得有效健檢內容");
+
+                els.aiPfReportContent.textContent = text;
+                els.panelAiPfReport.classList.remove("hidden");
+                showToast("AI 整體持股健檢完成！", "success");
+            } catch (err) {
+                // Provide helpful local rule-based fallback if offline/403
+                const active = state.portfolio.filter((p) => p.status === "active");
+                const sectors = [...new Set(active.map((p) => p.sector).filter(Boolean))];
+                const noStopSat = active.filter((p) => p.role !== "core" && (!p.stop || p.stop <= 0));
+                els.aiPfReportContent.textContent =
+                    `⚠️ 無法連線至雲端 AI（${err.message}），以下為本機自動風控健檢摘要：\n\n` +
+                    `1. 持有中標的共 ${active.length} 檔，涵蓋族群：${sectors.length ? sectors.join("、") : "尚未填寫族群標籤（建議補齊以檢查集中度）"}。\n` +
+                    `2. 衛星波段未設停損警示：${noStopSat.length > 0 ? noStopSat.map((p) => p.symbol).join("、") + " 尚未填寫停損價，請立即補齊防守點！" : "所有衛星波段皆已設定停損價，紀律良好。"}\n` +
+                    `3. 目前總風險水位：${els.kpiHeatPct.textContent}（建議單一時間點控制在 6% 以內）。`;
+                els.panelAiPfReport.classList.remove("hidden");
+                showToast("雲端連線受限，已改為輸出本機規則健檢摘要。", "info");
+            } finally {
+                els.btnAiPortfolioCheck.disabled = false;
+                els.btnAiPfText.textContent = "AI 整體持股健檢";
+            }
+        }
+
+        function exportPortfolioJson() {
+            const data = {
+                exportedAt: new Date().toISOString(),
+                capital: parseFloat(els.inputCapital.value) || 300000,
+                riskPct: parseFloat(els.inputRiskPct.value) || 1.0,
+                portfolio: state.portfolio
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `portfolio-backup-${new Date().toISOString().split("T")[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("已匯出多標的 JSON 備份檔！", "success");
+        }
+
+        function importPortfolioJson(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed.portfolio)) throw new Error("格式錯誤");
+                    state.portfolio = parsed.portfolio;
+                    if (parsed.capital) els.inputCapital.value = parsed.capital;
+                    if (parsed.riskPct) els.inputRiskPct.value = parsed.riskPct;
+                    saveLocalState();
+                    updateMaxLossDisplay();
+                    renderPortfolio();
+                    showToast(`已成功還原 ${state.portfolio.length} 筆標的資料！`, "success");
+                } catch (err) {
+                    showToast("備份檔格式無效，請選擇本工具匯出的 JSON 檔。", "error");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        /**
+         * ============================================================================
+         * Image Handling, Demo Chart Generator & Gemini Vision Analysis
+         * ============================================================================
+         */
+
+        /**
+         * Switches the right-hand dashboard panel state
+         */
+        function setRightPanelState(mode) {
+            const panels = {
+                empty: els.stateEmpty,
+                loading: els.stateLoading,
+                error: els.stateError,
+                result: els.stateResult
+            };
+            Object.entries(panels).forEach(([key, el]) => {
+                if (!el) return;
+                if (key === mode) {
+                    el.classList.remove("hidden");
+                    if (key !== "empty") el.classList.add("flex");
+                } else {
+                    el.classList.add("hidden");
+                    if (key !== "empty") el.classList.remove("flex");
+                }
+            });
+        }
+
+        /**
+         * Compresses and converts an uploaded/pasted image file to Base64
+         */
+        function handleImageFile(file) {
+            if (!file || !file.type.startsWith("image/")) {
+                showToast("請上傳有效的圖片格式（PNG / JPG / WEBP）。", "error");
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const maxDim = 1600;
+                        let { width, height } = img;
+                        if (width > maxDim || height > maxDim) {
+                            const ratio = Math.min(maxDim / width, maxDim / height);
+                            width = Math.round(width * ratio);
+                            height = Math.round(height * ratio);
+                        }
+                        const canvas = document.createElement("canvas");
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext("2d");
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+                        state.imageMimeType = "image/jpeg";
+                        state.imageBase64 = dataUrl.split(",")[1];
+
+                        els.previewImage.src = dataUrl;
+                        els.uploadPlaceholder.classList.add("hidden");
+                        els.previewContainer.classList.remove("hidden");
+                        els.btnAnalyze.disabled = false;
+                        showToast("已載入 K 線截圖，點擊下方按鈕即可開始分析！", "success");
+                    } catch (err) {
+                        showToast("圖片處理失敗，請嘗試重新截圖或更換檔案。", "error");
+                    }
+                };
+                img.onerror = () => showToast("無法讀取此圖片，請確認檔案未損毀。", "error");
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        /**
+         * Clears the currently loaded image and resets the dropzone
+         */
+        function clearImage(e) {
+            if (e) e.stopPropagation();
+            state.imageBase64 = null;
+            state.analysisResult = null;
+            els.fileInput.value = "";
+            els.previewImage.src = "";
+            els.previewContainer.classList.add("hidden");
+            els.uploadPlaceholder.classList.remove("hidden");
+            els.btnAnalyze.disabled = true;
+            setRightPanelState("empty");
+        }
+
+        /**
+         * Generates a realistic synthetic K-line candlestick chart on canvas for quick testing
+         */
+        function loadDemoChart() {
+            const canvas = document.createElement("canvas");
+            canvas.width = 960;
+            canvas.height = 540;
+            const ctx = canvas.getContext("2d");
+
+            // Background
+            ctx.fillStyle = "#090E1A";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Subtle Grid
+            ctx.strokeStyle = "#1E293B";
+            ctx.lineWidth = 1;
+            for (let y = 70; y <= 370; y += 60) {
+                ctx.beginPath();
+                ctx.moveTo(40, y);
+                ctx.lineTo(880, y);
+                ctx.stroke();
+            }
+
+            // Synthetic OHLC data (VCP breakout uptrend)
+            const candles = [
+                [885, 898, 880, 894, 42], [894, 906, 890, 902, 48], [902, 922, 898, 918, 65],
+                [918, 932, 912, 928, 70], [928, 934, 915, 920, 52], [920, 924, 902, 906, 44],
+                [906, 914, 898, 910, 38], [910, 928, 908, 925, 55], [925, 938, 922, 934, 60],
+                [934, 940, 924, 928, 40], [928, 933, 920, 926, 32], [926, 935, 924, 932, 35],
+                [932, 941, 929, 938, 41], [938, 943, 933, 936, 30], [936, 944, 934, 942, 38],
+                [942, 954, 940, 951, 68], [951, 966, 948, 962, 85]
+            ];
+
+            const priceToY = (p) => 370 - ((p - 870) / 110) * 300;
+            const startX = 70;
+            const stepX = 48;
+
+            // Price axis labels
+            ctx.fillStyle = "#64748B";
+            ctx.font = "12px monospace";
+            [880, 900, 920, 940, 960].forEach((p) => {
+                ctx.fillText(String(p), 892, priceToY(p) + 4);
+            });
+
+            // Draw Candlesticks & Volume Bars
+            const ma5Pts = [];
+            const ma20Pts = [];
+            candles.forEach((c, idx) => {
+                const [o, h, l, cl, vol] = c;
+                const x = startX + idx * stepX;
+                const isUp = cl >= o;
+                ctx.strokeStyle = isUp ? "#EF4444" : "#22C55E";
+                ctx.fillStyle = isUp ? "#EF4444" : "#22C55E";
+
+                // Wick
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x, priceToY(h));
+                ctx.lineTo(x, priceToY(l));
+                ctx.stroke();
+
+                // Body
+                const topY = priceToY(Math.max(o, cl));
+                const botY = priceToY(Math.min(o, cl));
+                ctx.fillRect(x - 10, topY, 20, Math.max(3, botY - topY));
+
+                // Volume Bar
+                const volH = vol * 1.1;
+                ctx.globalAlpha = 0.75;
+                ctx.fillRect(x - 9, 495 - volH, 18, volH);
+                ctx.globalAlpha = 1;
+
+                // Moving averages approximation
+                const ma5Val = candles.slice(Math.max(0, idx - 4), idx + 1).reduce((s, v) => s + v[3], 0) / Math.min(5, idx + 1);
+                const ma20Val = 882 + idx * 2.8;
+                ma5Pts.push([x, priceToY(ma5Val)]);
+                ma20Pts.push([x, priceToY(ma20Val)]);
+            });
+
+            // Draw MA5 & MA20
+            const drawLine = (pts, color) => {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+                ctx.stroke();
+            };
+            drawLine(ma5Pts, "#F59E0B");
+            drawLine(ma20Pts, "#38BDF8");
+
+            // Header Legend
+            ctx.fillStyle = "#F8FAFC";
+            ctx.font = "bold 15px sans-serif";
+            ctx.fillText("DEMO-2330 (範例半導體) 日K線", 45, 36);
+            ctx.font = "12px monospace";
+            ctx.fillStyle = "#F59E0B";
+            ctx.fillText("MA5: 945.8", 290, 36);
+            ctx.fillStyle = "#38BDF8";
+            ctx.fillText("MA20: 926.8", 390, 36);
+            ctx.fillStyle = "#64748B";
+            ctx.fillText("成交量 (Volume)", 45, 405);
+
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+            state.imageMimeType = "image/jpeg";
+            state.imageBase64 = dataUrl.split(",")[1];
+
+            els.previewImage.src = dataUrl;
+            els.uploadPlaceholder.classList.add("hidden");
+            els.previewContainer.classList.remove("hidden");
+            els.btnAnalyze.disabled = false;
+            showToast("已載入範例 K 線圖！請點擊「開始 AI 技術與風控分析」。", "info");
+        }
+
+        /**
+         * Fetch wrapper with exponential backoff for transient rate limits / network hiccups
+         */
+        async function fetchWithRetry(url, options, maxRetries = 2) {
+            let lastError;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                    const errText = await res.text();
+                    // Do not retry on 400/401/403 client/permission errors
+                    if (res.status >= 400 && res.status < 429) {
+                        throw new Error(`API 錯誤 (${res.status}): ${errText.slice(0, 260)}`);
+                    }
+                    lastError = new Error(`API 暫時異常 (${res.status}): ${errText.slice(0, 200)}`);
+                } catch (err) {
+                    lastError = err;
+                    if (String(err.message).includes("API 錯誤 (4")) throw err;
+                }
+                if (attempt < maxRetries) {
+                    await new Promise((r) => setTimeout(r, 900 * Math.pow(2, attempt)));
+                }
+            }
+            throw lastError;
+        }
+
+        /**
+         * Renders structured AI (or offline demo) analysis results into the dashboard
+         */
+        function renderAnalysisResult(res) {
+            state.analysisResult = res;
+
+            // 1. Pre-Trade Discipline Gate Styling
+            const gateStyles = {
+                PASS: {
+                    card: "bg-emerald-950/35 border-emerald-500/40",
+                    dot: "bg-emerald-400 shadow-lg shadow-emerald-400/50",
+                    badge: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/35",
+                    label: "PASS・符合多空紀律"
+                },
+                CAUTION: {
+                    card: "bg-amber-950/35 border-amber-500/40",
+                    dot: "bg-amber-400 shadow-lg shadow-amber-400/50",
+                    badge: "bg-amber-500/20 text-amber-300 border border-amber-500/35",
+                    label: "CAUTION・謹慎觀察"
+                },
+                STOP: {
+                    card: "bg-rose-950/40 border-rose-500/45",
+                    dot: "bg-rose-400 shadow-lg shadow-rose-400/50",
+                    badge: "bg-rose-500/20 text-rose-300 border border-rose-500/35",
+                    label: "STOP・暫停交易 / 防追高"
+                }
+            };
+            const gateKey = (res.disciplineStatus || "CAUTION").toUpperCase();
+            const style = gateStyles[gateKey] || gateStyles.CAUTION;
+
+            els.cardDisciplineGate.className = `rounded-2xl p-5 border shadow-xl transition ${style.card}`;
+            els.gateDot.className = `w-3 h-3 rounded-full ${style.dot}`;
+            els.gateBadge.className = `px-3 py-1 rounded-full text-xs font-bold ${style.badge}`;
+            els.gateBadge.textContent = style.label;
+            els.gateSummary.textContent = res.disciplineSummary || "-";
+
+            els.gateReminders.innerHTML = "";
+            (res.disciplineReminders || []).forEach((item) => {
+                const li = document.createElement("li");
+                li.className = "flex items-start gap-2";
+                li.innerHTML = `<span class="text-amber-400 mt-0.5">▸</span><span></span>`;
+                li.querySelector("span:last-child").textContent = item;
+                els.gateReminders.appendChild(li);
+            });
+
+            // 2. Detection & Market Regime
+            els.resSymbol.textContent = res.symbolAndPeriod || "未辨識標的";
+            els.resPriceRange.textContent = res.currentPriceRange || "-";
+            els.resTrend.textContent = res.trend || "-";
+            const trendStr = String(res.trend || "");
+            els.resTrend.className = `text-sm font-bold mt-1 ${
+                trendStr.includes("多") ? "text-emerald-400" : trendStr.includes("空") ? "text-rose-400" : "text-amber-300"
+            }`;
+            els.resMa.textContent = res.maAlignment || "-";
+
+            els.resIndicators.innerHTML = "";
+            (res.detectedIndicators || ["均線", "成交量"]).forEach((ind) => {
+                const span = document.createElement("span");
+                span.className = "px-2 py-0.5 rounded-md text-[11px] bg-slate-800 text-slate-300 border border-slate-700";
+                span.textContent = ind;
+                els.resIndicators.appendChild(span);
+            });
+
+            // 3. Technical & Volume Analysis
+            els.resKbarVol.textContent = res.kbarAndVolume || "-";
+            els.resPatternInd.textContent = res.patternAndIndicators || "-";
+
+            const renderLevels = (container, list, pillClass) => {
+                container.innerHTML = "";
+                const items = Array.isArray(list) && list.length ? list : ["圖面未明確顯示"];
+                items.forEach((lvl) => {
+                    const span = document.createElement("span");
+                    span.className = `px-2.5 py-1 rounded-lg text-xs font-mono font-medium ${pillClass}`;
+                    span.textContent = lvl;
+                    container.appendChild(span);
+                });
+            };
+            renderLevels(els.resSupports, res.supports, "bg-emerald-500/15 text-emerald-300 border border-emerald-500/25");
+            renderLevels(els.resResistances, res.resistances, "bg-rose-500/15 text-rose-300 border border-rose-500/25");
+
+            // 4. Scenario Planning
+            els.resBullScenario.textContent = res.bullishScenario || "-";
+            els.resBearScenario.textContent = res.bearishScenario || "-";
+
+            // 5. Prefill Position Sizer & Calculate
+            els.calcEntry.value = res.suggestedEntry || "";
+            els.calcStop.value = res.suggestedStopLoss || "";
+            els.calcTarget.value = res.suggestedTarget || "";
+
+            if (res.suggestedEntry && res.suggestedStopLoss && res.suggestedStopLoss > res.suggestedEntry) {
+                setDirection("SHORT");
+            } else {
+                setDirection("LONG");
+            }
+
+            setRightPanelState("result");
+        }
+
+        /**
+         * Calls Gemini Vision API to analyze the uploaded K-line screenshot
+         */
+        async function runAnalysis() {
+            if (!state.imageBase64 || state.isAnalyzing) return;
+
+            state.isAnalyzing = true;
+            els.btnAnalyze.disabled = true;
+            els.btnAnalyzeText.textContent = "AI 視覺判讀與風控計算中...";
+            els.scanOverlay.classList.remove("hidden");
+            setRightPanelState("loading");
+
+            const market = els.inputMarket.value;
+            const timeframe = els.inputTimeframe.value;
+            const note = els.inputNote.value.trim();
+
+            const systemPrompt = `你是一位專業且客觀的技術分析與交易風控官。請仔細判讀使用者上傳的 K 線截圖，嚴格輸出純 JSON 格式（不要加上 markdown 標記或額外文字），所有文字欄位請使用繁體中文，不喊盤、不給予投資建議，聚焦客觀型態與風險管理。
+
+使用者背景資訊：
+- 市場：${market}
+- 週期：${timeframe}
+- 補充說明：${note || "無"}
+
+請嚴格回傳以下 JSON 結構：
+{
+  "symbolAndPeriod": "辨識出的標的名稱與週期，例如：2330 台積電 (日K) 或 BTCUSDT (4H)",
+  "currentPriceRange": "目前最新收盤價或價格區間，例如：950 - 962",
+  "trend": "多頭趨勢 / 空頭趨勢 / 區間震盪",
+  "maAlignment": "均線排列簡述，例如：多頭排列 (5MA > 20MA > 60MA)",
+  "detectedIndicators": ["圖面上看到的指標陣列，如 5MA", "20MA", "成交量"],
+  "kbarAndVolume": "針對近期 K 棒型態與成交量變化的客觀描述（2-3 句）",
+  "patternAndIndicators": "辨識出的型態（如 VCP、雙底、箱型整理、假突破等）與附帶指標強弱（2-3 句）",
+  "supports": ["支撐位1 (含簡短說明)", "支撐位2"],
+  "resistances": ["壓力位1 (含簡短說明)", "壓力位2"],
+  "bullishScenario": "若向上突破哪個價位可視為轉強？失效點在哪裡？",
+  "bearishScenario": "若跌破哪個關鍵支撐需防範加速回測？",
+  "disciplineStatus": "PASS 或 CAUTION 或 STOP",
+  "disciplineSummary": "一句話總結目前的紀律閘門判斷理由",
+  "disciplineReminders": ["紀律提醒1（防追高/嚴格停損等）", "紀律提醒2"],
+  "suggestedEntry": 數字(參考進場價，純數字無單位),
+  "suggestedStopLoss": 數字(依圖面支撐/防守點推估的停損價，純數字),
+  "suggestedTarget": 數字(依壓力位或 2R 推估的目標價，純數字)
+}`;
+
+            try {
+                const activeKey = state.customApiKey || apiKey;
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`;
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        contents: [{
+                            role: "user",
+                            parts: [
+                                { text: systemPrompt },
+                                {
+                                    inlineData: {
+                                        mimeType: state.imageMimeType,
+                                        data: state.imageBase64
+                                    }
+                                }
+                            ]
+                        }],
+                        generationConfig: {
+                            temperature: 0.2,
+                            responseMimeType: "application/json"
+                        }
+                    })
+                });
+
+                const data = await response.json();
+                const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) {
+                    throw new Error("模型未回傳有效的分析內容，請重試。");
+                }
+
+                // Clean potential markdown code fences before parsing
+                const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+                const parsed = JSON.parse(cleaned);
+
+                renderAnalysisResult(parsed);
+                showToast("K 線截圖分析完成！可於下方微調停損價試算部位。", "success");
+            } catch (err) {
+                els.errorDetailMsg.textContent = err.message || "未知連線錯誤";
+                setRightPanelState("error");
+                showToast(err.message || "分析失敗，請檢查連線或 API 設定。", "error");
+            } finally {
+                state.isAnalyzing = false;
+                els.btnAnalyze.disabled = !state.imageBase64;
+                els.btnAnalyzeText.textContent = "開始 AI 技術與風控分析";
+                els.scanOverlay.classList.add("hidden");
+            }
+        }
+
+        /**
+         * Loads a realistic offline demo analysis report so users can test the UI without API access
+         */
+        function loadOfflineDemoResult() {
+            if (!state.imageBase64) {
+                loadDemoChart();
+            }
+            const demoData = {
+                symbolAndPeriod: "DEMO-2330 範例半導體 (日K)",
+                currentPriceRange: "951 - 962",
+                trend: "多頭趨勢",
+                maAlignment: "多頭排列 (5MA > 20MA)",
+                detectedIndicators: ["5MA", "20MA", "成交量 (Volume)"],
+                kbarAndVolume: "近兩根 K 棒呈現實體紅 K 帶量突破，最新成交量柱明顯高於前五日均量，屬於標準的「價漲量增」表態結構；整理期間呈現量縮回測，籌碼換手相對健康。",
+                patternAndIndicators: "股價在 920–944 區間完成波動收斂（類 VCP 型態），隨後放量站上頸線。短均線 5MA 向上發散，但需留意短線乖離擴大後的震盪回測。",
+                supports: ["942 (突破頸線支撐)", "925 (20MA 月線防守)"],
+                resistances: ["966 (近期高點)", "995–1000 (整數關卡壓力)"],
+                bullishScenario: "若能守穩 942 頸線上方並維持溫和量能，有機會延續波段推進至整數關卡；防守失效點可設於 20MA 跌破處。",
+                bearishScenario: "若隔日出現長黑吞噬並跌破 935–942 區間，則視為假突破，需防範回測前波整理低點 905。",
+                disciplineStatus: "PASS",
+                disciplineSummary: "均線多頭排列且伴隨量能突破，符合波段觀察條件，但須嚴守停損距離避免追高。",
+                disciplineReminders: [
+                    "切勿因盤中急拉而擴大單筆虧損比例，務必先用下方計算器算好安全股數再手動下單。",
+                    "若開盤直接跳空過高導致風險空間拉大，建議等待拉回測 942–948 不破再評估。"
+                ],
+                suggestedEntry: 960,
+                suggestedStopLoss: 935,
+                suggestedTarget: 1010
+            };
+            renderAnalysisResult(demoData);
+            showToast("已載入離線範例報告！可直接調整進場／停損價或加入多標的看板。", "success");
+        }
+
+        /**
+         * Builds a structured YAML log compatible with trader-memory-core
+         */
+        function generateYamlReport() {
+            const res = state.analysisResult;
+            if (!res) return "";
+            const today = new Date().toISOString().split("T")[0];
+            const esc = (str) => String(str || "").replace(/"/g, '\\"');
+            return [
+                `date: "${today}"`,
+                `market: "${esc(els.inputMarket.value)}"`,
+                `symbol_period: "${esc(res.symbolAndPeriod)}"`,
+                `discipline_gate: "${esc(res.disciplineStatus)}"`,
+                `trend: "${esc(res.trend)}"`,
+                `ma_alignment: "${esc(res.maAlignment)}"`,
+                `price_range: "${esc(res.currentPriceRange)}"`,
+                `risk_plan:`,
+                `  total_capital: ${parseFloat(els.inputCapital.value) || 0}`,
+                `  max_risk_pct: ${parseFloat(els.inputRiskPct.value) || 0}`,
+                `  entry_price: ${parseFloat(els.calcEntry.value) || 0}`,
+                `  stop_loss: ${parseFloat(els.calcStop.value) || 0}`,
+                `  target_price: ${parseFloat(els.calcTarget.value) || 0}`,
+                `  suggested_shares: "${esc(els.calcShares.textContent)}"`,
+                `  risk_reward_ratio: "${esc(els.calcRr.textContent)}"`,
+                `analysis:`,
+                `  kbar_and_volume: "${esc(res.kbarAndVolume)}"`,
+                `  pattern_and_indicators: "${esc(res.patternAndIndicators)}"`,
+                `  bullish_scenario: "${esc(res.bullishScenario)}"`,
+                `  bearish_scenario: "${esc(res.bearishScenario)}"`,
+                `discipline_notes:`,
+                ...(res.disciplineReminders || []).map((r) => `  - "${esc(r)}"`),
+                `user_note: "${esc(els.inputNote.value.trim())}"`
+            ].join("\n");
+        }
+
+        /**
+         * Builds a clean Markdown summary for pasting into Notion / LINE / Obsidian
+         */
+        function generateMarkdownReport() {
+            const res = state.analysisResult;
+            if (!res) return "";
+            return [
+                `# K線 AI 風控分析報告 (${res.symbolAndPeriod})`,
+                `- **紀律閘門**：${res.disciplineStatus} — ${res.disciplineSummary}`,
+                `- **趨勢與均線**：${res.trend}｜${res.maAlignment}`,
+                `- **價格區間**：${res.currentPriceRange}`,
+                `- **量價結構**：${res.kbarAndVolume}`,
+                `- **型態指標**：${res.patternAndIndicators}`,
+                `- **多頭劇本**：${res.bullishScenario}`,
+                `- **空頭劇本**：${res.bearishScenario}`,
+                ``,
+                `## 部位計算 (Position Sizer)`,
+                `- 進場價：${els.calcEntry.value || "-"}｜停損價：${els.calcStop.value || "-"}｜目標價：${els.calcTarget.value || "-"}`,
+                `- 建議最大買進股數：${els.calcShares.textContent} (${els.calcLots.textContent})`,
+                `- 預計投入金額：${els.calcPositionValue.textContent} (${els.calcCapitalPct.textContent})`,
+                `- 預估風報比：${els.calcRr.textContent}`,
+                ``,
+                `> ⚠️ 免責聲明：僅供客觀技術與風控參考，非投資建議。`
+            ].join("\n");
+        }
+
+        /**
+         * Safe clipboard copy compatible with sandboxed iframes
+         */
+        function copyToClipboard(text, successMsg) {
+            if (!text) return;
+            try {
+                const textarea = document.createElement("textarea");
+                textarea.value = text;
+                textarea.style.position = "fixed";
+                textarea.style.opacity = "0";
+                document.body.appendChild(textarea);
+                textarea.focus();
+                textarea.select();
+                const ok = document.execCommand("copy");
+                document.body.removeChild(textarea);
+                if (ok) {
+                    showToast(successMsg, "success");
+                } else {
+                    showToast("複製失敗，請手動選取內容。", "error");
+                }
+            } catch (err) {
+                showToast("瀏覽器限制剪貼簿存取，請改用下載功能。", "error");
+            }
+        }
+
+        /**
+         * Triggers browser download of the YAML trade log
+         */
+        function downloadYaml() {
+            const yaml = generateYamlReport();
+            if (!yaml) return;
+            const today = new Date().toISOString().split("T")[0];
+            const blob = new Blob([yaml], { type: "text/yaml;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `trade-memory-${today}.yaml`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("已下載結構化 YAML 交易日誌！", "success");
+        }
+
+        /**
+         * Initializes all event listeners
+         */
+        function init() {
+            loadLocalState();
+            updateMaxLossDisplay();
+            renderPortfolio();
+
+            // Tab Switcher
+            els.tabAnalyzer.addEventListener("click", () => switchTab("analyzer"));
+            els.tabPortfolio.addEventListener("click", () => switchTab("portfolio"));
+
+            // Direction Toggle (Long / Short)
+            els.btnDirLong.addEventListener("click", () => setDirection("LONG"));
+            els.btnDirShort.addEventListener("click", () => setDirection("SHORT"));
+
+            // One-click Push from Analyzer to Portfolio Modal
+            els.btnAddToPortfolio.addEventListener("click", () => {
+                const res = state.analysisResult;
+                openPositionModal(null, {
+                    symbol: res?.symbolAndPeriod || "",
+                    market: els.inputMarket.value,
+                    status: "watchlist",
+                    direction: state.direction,
+                    role: "satellite",
+                    entry: parseFloat(els.calcEntry.value) || res?.suggestedEntry || "",
+                    stop: parseFloat(els.calcStop.value) || res?.suggestedStopLoss || "",
+                    target: parseFloat(els.calcTarget.value) || res?.suggestedTarget || "",
+                    qty: state.lastCalculatedQty || "",
+                    note: res ? `[${res.disciplineStatus}] ${res.disciplineSummary}` : ""
+                });
+            });
+
+            // Portfolio Filter Buttons
+            document.querySelectorAll(".pf-filter-btn").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    state.portfolioFilter = btn.dataset.filter;
+                    document.querySelectorAll(".pf-filter-btn").forEach((b) => {
+                        b.className = "pf-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white transition cursor-pointer";
+                    });
+                    btn.className = "pf-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-white border border-slate-700 transition cursor-pointer";
+                    renderPortfolio();
+                });
+            });
+
+            // Portfolio Actions
+            els.btnManualAdd.addEventListener("click", () => openPositionModal(null, null));
+            els.btnLoadSamplePortfolio.addEventListener("click", loadSamplePortfolio);
+            els.btnAiPortfolioCheck.addEventListener("click", runAiPortfolioCheck);
+            els.btnClosePfReport.addEventListener("click", () => els.panelAiPfReport.classList.add("hidden"));
+            els.btnExportJson.addEventListener("click", exportPortfolioJson);
+            els.btnImportJson.addEventListener("click", () => els.inputImportJson.click());
+            els.inputImportJson.addEventListener("change", (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    importPortfolioJson(e.target.files[0]);
+                    e.target.value = "";
+                }
+            });
+            els.btnApplyHalfRisk.addEventListener("click", () => {
+                els.inputRiskPct.value = "0.5";
+                updateMaxLossDisplay();
+                showToast("已將單筆最大容忍虧損降至 0.5%，保護帳戶本金！", "success");
+            });
+
+            // Position Modal Controls
+            const closePosModal = () => els.modalPosition.classList.add("hidden");
+            els.btnClosePosModal.addEventListener("click", closePosModal);
+            els.btnCancelPos.addEventListener("click", closePosModal);
+            els.modalPosition.addEventListener("click", (e) => {
+                if (e.target === els.modalPosition) closePosModal();
+            });
+            els.btnSavePos.addEventListener("click", savePositionFromModal);
+
+            // Close Trade Modal Controls
+            const hideCloseTradeModal = () => els.modalCloseTrade.classList.add("hidden");
+            els.btnCloseTradeX.addEventListener("click", hideCloseTradeModal);
+            els.btnCancelCloseTrade.addEventListener("click", hideCloseTradeModal);
+            els.modalCloseTrade.addEventListener("click", (e) => {
+                if (e.target === els.modalCloseTrade) hideCloseTradeModal();
+            });
+            els.closeTradeExit.addEventListener("input", updateCloseTradePreview);
+            els.btnConfirmCloseTrade.addEventListener("click", confirmCloseTrade);
+
+            // Click & Drag-and-Drop Upload
+            els.dropzone.addEventListener("click", (e) => {
+                if (e.target.closest("#btn-clear-image")) return;
+                els.fileInput.click();
+            });
+            els.fileInput.addEventListener("change", (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    handleImageFile(e.target.files[0]);
+                }
+            });
+            els.dropzone.addEventListener("dragover", (e) => {
+                e.preventDefault();
+                els.dropzone.classList.add("border-emerald-400", "bg-emerald-950/20");
+            });
+            els.dropzone.addEventListener("dragleave", () => {
+                els.dropzone.classList.remove("border-emerald-400", "bg-emerald-950/20");
+            });
+            els.dropzone.addEventListener("drop", (e) => {
+                e.preventDefault();
+                els.dropzone.classList.remove("border-emerald-400", "bg-emerald-950/20");
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    handleImageFile(e.dataTransfer.files[0]);
+                }
+            });
+
+            // Global Ctrl+V Paste Support
+            window.addEventListener("paste", (e) => {
+                const items = e.clipboardData?.items;
+                if (!items) return;
+                for (const item of items) {
+                    if (item.type.startsWith("image/")) {
+                        const file = item.getAsFile();
+                        if (file) {
+                            handleImageFile(file);
+                            break;
+                        }
+                    }
+                }
+            });
+
+            // Risk & Position Sizer Live Inputs
+            els.inputMarket.addEventListener("change", updateMaxLossDisplay);
+            els.inputCapital.addEventListener("input", updateMaxLossDisplay);
+            els.inputRiskPct.addEventListener("input", updateMaxLossDisplay);
+            els.calcEntry.addEventListener("input", recalculatePosition);
+            els.calcStop.addEventListener("input", recalculatePosition);
+            els.calcTarget.addEventListener("input", recalculatePosition);
+
+            // Primary Action Buttons
+            els.btnClearImage.addEventListener("click", clearImage);
+            els.btnDemoChart.addEventListener("click", loadDemoChart);
+            els.btnAnalyze.addEventListener("click", runAnalysis);
+            els.btnOfflineDemo.addEventListener("click", loadOfflineDemoResult);
+            els.btnEmptyOfflineDemo.addEventListener("click", loadOfflineDemoResult);
+
+            // Export Buttons
+            els.btnCopyMd.addEventListener("click", () => copyToClipboard(generateMarkdownReport(), "已複製文字分析報告！"));
+            els.btnCopyYaml.addEventListener("click", () => copyToClipboard(generateYamlReport(), "已複製 YAML 交易日誌！"));
+            els.btnDownloadYaml.addEventListener("click", downloadYaml);
+
+            // Optional API Key Modal Controls
+            const openApiModal = () => {
+                els.inputCustomApiKey.value = state.customApiKey;
+                els.modalApiKey.classList.remove("hidden");
+            };
+            const closeApiModal = () => els.modalApiKey.classList.add("hidden");
+
+            els.btnApiSettings.addEventListener("click", openApiModal);
+            els.btnErrorOpenKey.addEventListener("click", openApiModal);
+            els.btnCloseModal.addEventListener("click", closeApiModal);
+            els.modalApiKey.addEventListener("click", (e) => {
+                if (e.target === els.modalApiKey) closeApiModal();
+            });
+            els.btnSaveApiKey.addEventListener("click", () => {
+                state.customApiKey = els.inputCustomApiKey.value.trim();
+                closeApiModal();
+                showToast(state.customApiKey ? "已套用自訂 API Key，請重新點擊分析！" : "已切換回系統預設金鑰。", "success");
+            });
+            els.btnClearApiKey.addEventListener("click", () => {
+                state.customApiKey = "";
+                els.inputCustomApiKey.value = "";
+                closeApiModal();
+                showToast("已清除自訂金鑰並恢復系統預設。", "info");
+            });
+
+            // Entrance PIN Code Gate Logic (0331)
+            initGateProtection();
+        }
+
+        /**
+         * Entrance Passcode Protection System (Hashed 0331 verification)
+         */
+        function initGateProtection() {
+            const TARGET_HASH = "c6dc7df6f6198860b9d2409d5fbfd30e8f5916c63ba9d4aa4991da81bbcc5a60";
+            const AUTH_KEY = "chart_discipline_auth_v1";
+            const lockScreen = document.getElementById("gate-lock-screen");
+            const gateForm = document.getElementById("gate-form");
+            const gateErrorMsg = document.getElementById("gate-error-msg");
+            const pinInputs = Array.from(document.querySelectorAll(".pin-digit"));
+
+            async function hashPasscode(code) {
+                const encoder = new TextEncoder();
+                const data = encoder.encode(`chart_discipline_gate_v1:${code}`);
+                const hashBuf = await crypto.subtle.digest("SHA-256", data);
+                const hashArray = Array.from(new Uint8Array(hashBuf));
+                return hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+            }
+
+            // Check if already authorized in current browser
+            if (localStorage.getItem(AUTH_KEY) === TARGET_HASH) {
+                lockScreen.classList.add("hidden");
+                return;
+            }
+
+            // Lock screen is active
+            lockScreen.classList.remove("hidden");
+            if (pinInputs[0]) pinInputs[0].focus();
+
+            // Handle multi-box input navigation & auto-tab
+            pinInputs.forEach((input, idx) => {
+                input.addEventListener("input", (e) => {
+                    const val = e.target.value.replace(/[^0-9]/g, "");
+                    e.target.value = val ? val[0] : "";
+                    gateErrorMsg.classList.add("hidden");
+                    if (val && idx < pinInputs.length - 1) {
+                        pinInputs[idx + 1].focus();
+                    }
+                    if (pinInputs.every(inp => inp.value.length === 1)) {
+                        verifyPasscode();
+                    }
+                });
+
+                input.addEventListener("keydown", (e) => {
+                    if (e.key === "Backspace" && !input.value && idx > 0) {
+                        pinInputs[idx - 1].focus();
+                    }
+                });
+
+                input.addEventListener("paste", (e) => {
+                    e.preventDefault();
+                    const pasted = (e.clipboardData || window.clipboardData).getData("text").replace(/[^0-9]/g, "");
+                    if (pasted.length >= 4) {
+                        pinInputs.forEach((inp, i) => {
+                            inp.value = pasted[i] || "";
+                        });
+                        pinInputs[pinInputs.length - 1].focus();
+                        verifyPasscode();
+                    }
+                });
+            });
+
+            async function verifyPasscode() {
+                const entered = pinInputs.map(inp => inp.value).join("");
+                if (entered.length < 4) {
+                    gateErrorMsg.textContent = "請輸入完整 4 位數字。";
+                    gateErrorMsg.classList.remove("hidden");
+                    return;
+                }
+
+                try {
+                    const hashed = await hashPasscode(entered);
+                    if (hashed === TARGET_HASH) {
+                        localStorage.setItem(AUTH_KEY, TARGET_HASH);
+                        gateErrorMsg.classList.add("hidden");
+                        lockScreen.classList.add("opacity-0", "transition-opacity", "duration-300");
+                        setTimeout(() => {
+                            lockScreen.classList.add("hidden");
+                            lockScreen.classList.remove("opacity-0", "transition-opacity", "duration-300");
+                            showToast("通行碼驗證成功，歡迎使用！", "success");
+                        }, 300);
+                    } else {
+                        gateErrorMsg.textContent = "通行碼錯誤，請重新輸入。";
+                        gateErrorMsg.classList.remove("hidden");
+                        pinInputs.forEach(inp => {
+                            inp.value = "";
+                            inp.classList.add("border-rose-500");
+                            setTimeout(() => inp.classList.remove("border-rose-500"), 800);
+                        });
+                        pinInputs[0].focus();
+                    }
+                } catch (err) {
+                    if (entered === "0331") {
+                        localStorage.setItem(AUTH_KEY, TARGET_HASH);
+                        lockScreen.classList.add("hidden");
+                    } else {
+                        gateErrorMsg.textContent = "通行碼錯誤，請重新輸入。";
+                        gateErrorMsg.classList.remove("hidden");
+                    }
+                }
+            }
+
+            gateForm.addEventListener("submit", (e) => {
+                e.preventDefault();
+                verifyPasscode();
+            });
+        }
+
+        // Start application when DOM is ready
+        document.addEventListener("DOMContentLoaded", init);
+    </script>
+</body>
+</html>

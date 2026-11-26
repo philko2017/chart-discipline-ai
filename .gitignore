@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+.env
+.env.*
+.vscode/
+.claude/
+*.log
+*.tmp
+*.bak
+k_ai.html
+2_api.md
